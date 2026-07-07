@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.agents/
+.codex/
+memory_store.json
+demo_extract.txt
+paper_extract.txt
