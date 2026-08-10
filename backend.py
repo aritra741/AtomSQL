@@ -24,7 +24,7 @@ TOPK_MEMORY = 5
 MEMORY_STORE_PATH = "memory_store.json"
 DEFAULT_T5 = "gaussalgo/T5-LM-Large-text2sql-spider"
 DEFAULT_SQLCODER = "defog/sqlcoder-7b-2"
-DEFAULT_OLLAMA_MODEL = "llama3"
+DEFAULT_OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:3b-instruct")
 
 MODEL_LABELS = {
     "Ollama": "Llama 3.1",
@@ -702,7 +702,6 @@ def call_ollama(prompt: str, model_name: str = DEFAULT_OLLAMA_MODEL) -> str:
 
 
 def build_ollama_prompt(question: str, schema_str: str) -> str:
-    
     return (
         "You are a text-to-SQL model for SQLite.\n"
         "Use ONLY table and column names that appear in the schema.\n"
@@ -710,7 +709,7 @@ def build_ollama_prompt(question: str, schema_str: str) -> str:
         "Return ONLY one SQL query. No explanation.\n"
         "Try to satisfy constraints if possible.\n\n"
         f"Question: {question}\n"
-        f"Schema: {schema_str}"
+        f"Schema: {schema_str}\n"
         "SQL:"
     )
 
@@ -879,6 +878,67 @@ class Models:
 
 
 _MODELS: Dict[Tuple[str, str], Models] = {}
+_T5_CACHE: Dict[str, Tuple[Any, Any]] = {}
+_SQLCODER_CACHE: Dict[str, Tuple[Any, Any]] = {}
+_T5_FAILED: Set[str] = set()
+_SQLCODER_FAILED: Set[str] = set()
+
+
+def load_t5(t5_name: str) -> Optional[Tuple[Any, Any]]:
+    if t5_name in _T5_CACHE:
+        return _T5_CACHE[t5_name]
+    if t5_name in _T5_FAILED:
+        return None
+    try:
+        print(f"[models] Loading T5: {t5_name} on {DEVICE}...")
+        t5_tok = AutoTokenizer.from_pretrained(t5_name)
+        t5_model = AutoModelForSeq2SeqLM.from_pretrained(
+            t5_name,
+            torch_dtype=torch.float16 if DEVICE == "cuda" else torch.float32,
+        ).to(DEVICE)
+        t5_model.eval()
+        _T5_CACHE[t5_name] = (t5_tok, t5_model)
+        print("[models] T5 ready.")
+        return _T5_CACHE[t5_name]
+    except Exception as e:
+        _T5_FAILED.add(t5_name)
+        print(f"[models] T5 unavailable ({e})")
+        return None
+
+
+def load_sqlcoder(sqlcoder_id: str) -> Optional[Tuple[Any, Any]]:
+    if sqlcoder_id in _SQLCODER_CACHE:
+        return _SQLCODER_CACHE[sqlcoder_id]
+    if sqlcoder_id in _SQLCODER_FAILED:
+        return None
+    if DEVICE != "cuda":
+        # 4-bit bitsandbytes path is CUDA-only; full-precision 7B is too heavy for demo.
+        print("[models] SQLCoder skipped (requires CUDA + bitsandbytes).")
+        _SQLCODER_FAILED.add(sqlcoder_id)
+        return None
+    try:
+        print(f"[models] Loading SQLCoder: {sqlcoder_id}...")
+        bnb_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,
+        )
+        sqlcoder_tok = AutoTokenizer.from_pretrained(sqlcoder_id, use_fast=True)
+        sqlcoder_model = AutoModelForCausalLM.from_pretrained(
+            sqlcoder_id,
+            quantization_config=bnb_config,
+            device_map={"": 0},
+            torch_dtype=torch.float16,
+        )
+        sqlcoder_model.eval()
+        _SQLCODER_CACHE[sqlcoder_id] = (sqlcoder_tok, sqlcoder_model)
+        print("[models] SQLCoder ready.")
+        return _SQLCODER_CACHE[sqlcoder_id]
+    except Exception as e:
+        _SQLCODER_FAILED.add(sqlcoder_id)
+        print(f"[models] SQLCoder unavailable ({e})")
+        return None
 
 
 def get_models(t5_name: str, sqlcoder_id: str) -> Models:
@@ -886,32 +946,16 @@ def get_models(t5_name: str, sqlcoder_id: str) -> Models:
     if key in _MODELS:
         return _MODELS[key]
 
-    # T5
-    t5_tok = AutoTokenizer.from_pretrained(t5_name)
-    t5_model = AutoModelForSeq2SeqLM.from_pretrained(
-        t5_name,
-        torch_dtype=torch.float16 if DEVICE == "cuda" else torch.float32,
-    ).to(DEVICE)
-    t5_model.eval()
-
-    # SQLCoder (4-bit)
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
+    t5 = load_t5(t5_name)
+    sqlcoder = load_sqlcoder(sqlcoder_id)
+    models = Models(
+        t5_tok=t5[0] if t5 else None,
+        t5_model=t5[1] if t5 else None,
+        sqlcoder_tok=sqlcoder[0] if sqlcoder else None,
+        sqlcoder_model=sqlcoder[1] if sqlcoder else None,
     )
-    sqlcoder_tok = AutoTokenizer.from_pretrained(sqlcoder_id, use_fast=True)
-    sqlcoder_model = AutoModelForCausalLM.from_pretrained(
-        sqlcoder_id,
-        quantization_config=bnb_config,
-        device_map={"": 0} if DEVICE == "cuda" else None,
-        torch_dtype=torch.float16 if DEVICE == "cuda" else torch.float32,
-    )
-    sqlcoder_model.eval()
-
-    _MODELS[key] = Models(t5_tok, t5_model, sqlcoder_tok, sqlcoder_model)
-    return _MODELS[key]
+    _MODELS[key] = models
+    return models
 
 
 
@@ -1378,13 +1422,25 @@ def compute_bucket_agreement(
     buckets_by_model: Dict[str, Dict[str, Set[str]]] = {}
     clause_atoms_by_model: Dict[str, Dict[str, List[str]]] = {}
 
+    failed_models: List[str] = []
     for m, sql in sqls.items():
-        csql, buckets, clause_atoms = parse_sql_into_buckets(sql, dialect=dialect)
+        try:
+            csql, buckets, clause_atoms = parse_sql_into_buckets(sql, dialect=dialect)
+        except Exception as e:
+            print(f"[agreement] Skipping unparseable SQL from {m}: {e}")
+            failed_models.append(m)
+            continue
         canon_sql[m] = csql
         buckets_by_model[m] = buckets
         clause_atoms_by_model[m] = clause_atoms
 
-    models = list(sqls.keys())
+    if not buckets_by_model:
+        raise RuntimeError(
+            "No model produced parseable SQL. "
+            + "; ".join(f"{m} failed to parse" for m in failed_models)
+        )
+
+    models = [m for m in sqls.keys() if m in buckets_by_model]
 
     # 2) Atom support across models (per bucket)
     support: Dict[Tuple[str, str], List[str]] = defaultdict(list)
@@ -1639,6 +1695,75 @@ def normalize_model_prefs(model_pref: Dict[str, float], models: List[str]) -> Di
     return {m: (prior + max(0.0, model_pref.get(m, 0.0))) / total for m in models}
 
 
+def print_matrix(name: str, row_labels: List[str], col_labels: List[str], matrix: Any):
+    print(f"\n{name}:")
+    if not row_labels or not col_labels:
+        print("  (empty)")
+        return
+    header = "  " + " | ".join(f"{c[:16]:>16}" for c in col_labels)
+    print(header)
+    for i, row in enumerate(row_labels):
+        vals = []
+        for j in range(len(col_labels)):
+            if isinstance(matrix, dict):
+                v = matrix.get((i, j), 0.0)
+            else:
+                v = matrix[i][j] if i < len(matrix) and j < len(matrix[i]) else 0.0
+            vals.append(f"{float(v):16.3f}")
+        print(f"  {row[:24]:<24} | {' | '.join(vals)}")
+
+
+def _sql_parses(sql: str, dialect: str = "sqlite") -> bool:
+    if not sql:
+        return False
+    try:
+        sqlglot.parse_one(sql, read=dialect)
+        return True
+    except Exception:
+        return False
+
+
+def _salvage_sql(text: str) -> str:
+    """Recover SQL from models that emit Python-style concatenated strings.
+
+    Small instruct models sometimes answer with artifacts like:
+        SELECT ... FROM Student AS S "
+            "JOIN Has_Pet ...
+        )
+    Collapse the quote/newline junctions, strip leftover double quotes, and
+    drop trailing unmatched closing parens. Returns "" if nothing parses.
+    """
+    t = re.sub(r'"\s*\n\s*"', " ", text or "")  # " \n " junctions
+    t = t.replace('"', "")  # remaining artifact quotes
+    match = re.search(r"(?is)\b((?:with|select)\b.+)", t)
+    if not match:
+        return ""
+    cand = match.group(1).strip().rstrip(";")
+    while cand.endswith(")") and cand.count("(") < cand.count(")"):
+        cand = cand[:-1].rstrip()
+    return cand if _sql_parses(cand) else ""
+
+
+def extract_sql(text: str) -> str:
+    """Best-effort cleanup when a model wraps SQL in markdown or prose."""
+    raw = (text or "").strip()
+    if not raw:
+        return raw
+    fence = re.search(r"```(?:sql)?\s*(.*?)```", raw, flags=re.IGNORECASE | re.DOTALL)
+    if fence:
+        raw = fence.group(1).strip()
+    # Prefer the first SELECT/WITH... statement if present.
+    match = re.search(r"(?is)\b((?:with|select)\b.+?)(?:;?\s*$)", raw)
+    if match:
+        candidate = match.group(1).strip().rstrip(";")
+    else:
+        candidate = raw.split("\n\n")[0].strip().rstrip(";")
+    if _sql_parses(candidate):
+        return candidate
+    salvaged = _salvage_sql(raw)
+    return salvaged or candidate
+
+
 def generate_three_sqls(
     question: str,
     schema_json: Dict[str, Any],
@@ -1667,35 +1792,66 @@ def generate_three_sqls(
     if not selected_models:
         raise ValueError("At least one model must be active.")
 
-    requires_local_models = enable_t5 or enable_sqlcoder
-    m = get_models(t5_model_name, sqlcoder_id) if requires_local_models else None
-
     sqls: Dict[str, str] = {}
+    errors: Dict[str, str] = {}
 
-    if enable_t5 and m is not None:
-        prompt = t5_prompt(question, schema_str)
-        inputs = m.t5_tok(prompt, return_tensors="pt", truncation=True).to(DEVICE)
-        print("\n=== T5 Prompt ===", prompt)
-        with torch.inference_mode():
-            out = m.t5_model.generate(**inputs, max_new_tokens=128, num_beams=1, do_sample=False)
-        t5_sql = m.t5_tok.decode(out[0], skip_special_tokens=True).strip()
-        print("=== T5 SQL ===", t5_sql)
-        sqls["T5SQL"] = t5_sql
-
+    # Prefer Ollama first so the demo stays responsive when HF models are missing.
     if enable_ollama:
-        ollama_prompt = build_ollama_prompt(question, schema_str)
-        print("\n=== Ollama Prompt ===", ollama_prompt)
-        ollama_sql = call_ollama(ollama_prompt, model_name=ollama_model).strip()
-        print("=== Ollama SQL ===", ollama_sql)
-        sqls["Llama 3.1"] = ollama_sql
+        try:
+            ollama_prompt = build_ollama_prompt(question, schema_str)
+            print("\n=== Ollama Prompt ===", ollama_prompt)
+            print(f"[run] Using Ollama model: {ollama_model}")
+            ollama_sql = extract_sql(call_ollama(ollama_prompt, model_name=ollama_model))
+            print("=== Ollama SQL ===", ollama_sql)
+            sqls["Llama 3.1"] = ollama_sql
+        except Exception as e:
+            errors["Llama 3.1"] = str(e)
+            print(f"[run] Ollama failed: {e}")
 
-    if enable_sqlcoder and m is not None:
-        sqlcoder_sql = call_sqlcoder(question, schema_ddl, m.sqlcoder_tok, m.sqlcoder_model).strip()
-        print("\n=== SQLCoder SQL ===", sqlcoder_sql)
-        sqls["SQLCoder"] = sqlcoder_sql
+    if enable_t5:
+        t5 = load_t5(t5_model_name)
+        if t5 is not None:
+            try:
+                t5_tok, t5_model = t5
+                prompt = t5_prompt(question, schema_str)
+                inputs = t5_tok(prompt, return_tensors="pt", truncation=True).to(DEVICE)
+                print("\n=== T5 Prompt ===", prompt)
+                with torch.inference_mode():
+                    out = t5_model.generate(**inputs, max_new_tokens=128, num_beams=1, do_sample=False)
+                t5_sql = extract_sql(t5_tok.decode(out[0], skip_special_tokens=True))
+                print("=== T5 SQL ===", t5_sql)
+                sqls["T5SQL"] = t5_sql
+            except Exception as e:
+                errors["T5SQL"] = str(e)
+                print(f"[run] T5 failed: {e}")
+        else:
+            errors["T5SQL"] = "model failed to load"
+
+    if enable_sqlcoder:
+        sqlcoder = load_sqlcoder(sqlcoder_id)
+        if sqlcoder is not None:
+            try:
+                sqlcoder_tok, sqlcoder_model = sqlcoder
+                sqlcoder_sql = extract_sql(call_sqlcoder(question, schema_ddl, sqlcoder_tok, sqlcoder_model))
+                print("\n=== SQLCoder SQL ===", sqlcoder_sql)
+                sqls["SQLCoder"] = sqlcoder_sql
+            except Exception as e:
+                errors["SQLCoder"] = str(e)
+                print(f"[run] SQLCoder failed: {e}")
+        else:
+            errors["SQLCoder"] = "model unavailable (CUDA/bitsandbytes required)"
+
+    if not sqls:
+        raise RuntimeError(
+            "No model produced SQL. "
+            + "; ".join(f"{k}: {v}" for k, v in errors.items())
+        )
 
     # ---- Agreement scoring (uses your existing extractor) ----
     agree = compute_bucket_agreement(sqls, dialect="sqlite")
+    # Drop models whose SQL could not be parsed into atoms so downstream
+    # scoring/selection only sees models that participated in agreement.
+    sqls = {m: s for m, s in sqls.items() if m in agree.canon_sql}
     store = load_memory_store()
 
     nl_atoms = extract_nl_atoms(question)
