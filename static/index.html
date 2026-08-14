@@ -3,167 +3,169 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AtomSQL Demo</title>
+  <title>AtomSQL — VLDB Demo</title>
+  <meta name="description" content="Atom-level NL-to-SQL alignment and cross-model agreement demo." />
+  <link rel="stylesheet" href="/static/css/app.css" />
   <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
-  <style>
-    :root{--bg:#edf2f7;--card:#ffffff;--line:#d9e2ef;--text:#1f2937;--muted:#6b7280;--accent:#4267b2;--green:#4e7d60;--blue:#3d72d8;--shadow:0 12px 30px rgba(86,104,130,.12)}
-    *{box-sizing:border-box}
-    body{margin:0;padding:14px;background:linear-gradient(180deg,#eef3f9,#e7edf4);color:var(--text);font-family:"Segoe UI",Tahoma,sans-serif}
-    .page{max-width:2020px;margin:0 auto}
-    .dashboard{display:grid;grid-template-columns:295px 0.98fr 1.16fr 388px;gap:18px;align-items:start;min-height:calc(100vh - 28px)}
-    .column{display:grid;gap:18px}
-    .card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow)}
-    .pad{padding:20px 22px;position:relative}
-    .head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}
-    .head h2{margin:0;font-size:1.06rem;font-weight:700;letter-spacing:-.01em}
-    .muted{color:var(--muted);font-size:.78rem;line-height:1.35}
-    .letter{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;font-size:.82rem;flex:none}
-    .side-letter{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:2}
-    .stack{display:grid;gap:9px}
-    .group-label{font-size:.73rem;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700;margin:4px 0 1px}
-    .selected-pill{display:flex;align-items:center;justify-content:center;margin:2px auto 10px;border:1px solid #d7dfeb;background:#fff;border-radius:999px;padding:5px 16px;font-size:.78rem;color:#374151;width:fit-content}
-    .badge,.chip,.atom,.tree-chip{border:1px solid #d2dcea;background:#fff;border-radius:999px;padding:7px 12px;font-size:.82rem}
-    .prefs,.chips{display:flex;flex-wrap:wrap;gap:8px}
-    .model-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #d7e2f0;border-radius:12px;background:#f5f8fd}
-    .model-row.off{background:#fff}
-    .model-left{display:flex;gap:10px;align-items:center}
-    .model-dot{width:16px;height:16px;border-radius:4px;background:#4b6fb5;border:1px solid #3f62a6;flex:none}
-    .pill{font-size:.72rem;padding:2px 9px;border-radius:999px;background:#fff;border:1px solid #d7dfeb;color:#6b7280}
-    input[type="checkbox"]{appearance:none;width:16px;height:16px;border:1.5px solid #c7d2e0;border-radius:4px;background:#fff;margin:0;flex:none;cursor:pointer}
-    input[type="checkbox"]:checked{background:#4b6fb5;border-color:#4b6fb5}
-    input[type="checkbox"]:disabled{cursor:default}
-    input[type="text"]{width:100%;border:1px solid #d0dceb;border-radius:12px;background:#fff;padding:10px 14px;color:var(--text);font:inherit}
-    textarea{display:none}
-    .btn{border:1px solid #3568c9;border-radius:10px;padding:9px 18px;background:var(--blue);color:#fff;cursor:pointer;font:600 .88rem "Segoe UI",Tahoma,sans-serif;box-shadow:0 8px 18px rgba(61,114,216,.22)}
-    .btn.ghost{background:#fff;color:#3d72d8;border-color:#bfd0ec;box-shadow:none}
-    select{width:100%;border:1px solid #d0dceb;border-radius:12px;background:#fff;padding:9px 12px;color:var(--text);font:inherit}
-    #schemaSelect,#schemaName{display:none}
-    .runbar{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
-    .status{color:var(--muted);font-size:.8rem}
-    .query-wrap{position:relative;padding-right:46px;margin-top:10px}
-    .query-row{display:flex;gap:8px;flex-wrap:wrap}
-    .chip,.atom{position:relative;overflow:hidden;padding:6px 13px;background:#fff;border-color:var(--accent-border,#d2dcea);color:var(--accent-text,#1f2937)}
-    .chip > span,.atom > span{position:relative;z-index:1}
-    .chip::before,.atom::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--fill,0%);background:var(--chip-color, rgba(125,171,221,.42));opacity:1}
-    .chip.active,.atom.selected,.atom.active{background:#fff !important;border-color:#60a5fa;color:#1d4ed8;box-shadow:0 0 0 2px rgba(74,105,177,.16);outline:none;--chip-color:rgba(96,165,250,.28)}
-    .chip.dim{opacity:.35}.chip.linked{box-shadow:0 0 0 2px rgba(74,105,177,.16)}
-    .best-wrap{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
-    .best-badge{border:1px solid #d5dfec;border-radius:999px;padding:5px 12px;font-size:.78rem;background:#fff;color:#374151;flex:none}
-    .bestHeader{display:none}
-    .best-zone{position:relative;padding-right:46px}
-    .atom{font:600 .8rem ui-monospace,Consolas,monospace;border-radius:999px;padding:7px 13px;cursor:pointer}
-    .atom.high,.atom.med,.atom.low{border-color:var(--accent-border,#d2dcea);color:var(--accent-text,#1f2937)}
-    /* ERD schema diagram */
-    .schema-stage{position:relative}
-    .erd-stage{position:relative;padding:2px 0 44px}
-    .erd-tables{display:flex;align-items:flex-start;justify-content:space-between;gap:0;position:relative;z-index:1}
-    .erd-table{flex:1 1 0;max-width:29%;min-width:130px;background:#fff;border:1px solid #dbe5f0;border-radius:7px;overflow:hidden;box-shadow:0 1px 2px rgba(60,80,110,.05)}
-    .erd-table .t-head{background:#35709f;color:#fff;font-weight:700;padding:9px 14px;font-size:.95rem}
-    .erd-table.link{background:#eef6fc;max-width:22%}
-    .erd-table.link .t-head{background:#d6e8f5;color:#1f3a54}
-    .erd-row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:7px 14px;font-size:.87rem;border-top:1px solid #eef3f9;color:#374151}
-    .erd-table.link .erd-row{border-top-color:#dcebf6}
-    .erd-row.pk{background:#eaf3fb}
-    .erd-row .cn{font-weight:500}
-    .erd-row.pk .cn{font-weight:700}
-    .erd-row .ty{color:#6b7280;font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
-    .erd-icon{margin-left:6px;font-size:.8em}
-    .erd-svg{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:visible}
-    .rel-line{fill:none;stroke:#5b9bd5;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-    .rel-dot{fill:#fff;stroke:#5b9bd5;stroke-width:2.5}
-    .rel-text{font-size:11px;fill:#374151;font-family:"Segoe UI",Tahoma,sans-serif}
-    .pref-card .prefs{padding-top:4px;gap:9px}
-    .pref-card .badge{padding:7px 13px;border-color:#d7e2f0;background:#f8fafd;color:#374151}
-    .pref-card .badge b{font-weight:700}
-    .alt-list{display:grid;gap:14px}
-    .alt-item{padding:12px 14px;border:1px solid #dbe4f0;border-radius:14px;background:#fff}
-    .alt-item .item-top{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}
-    .alt-main{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
-    .sql-pill{position:relative;overflow:hidden;border:1px solid #b8d2ee;border-radius:10px;padding:9px 13px;background:#fff;font:600 .84rem ui-monospace,Consolas,monospace;color:#1e4fa3}
-    .sql-pill span{position:relative;z-index:1}
-    .sql-pill::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--fill,0%);background:var(--chip-color, rgba(96,165,250,.30))}
-    .smalltag{display:inline-block;border:1px solid #d8e0ea;border-radius:999px;padding:3px 10px;font-size:.74rem;background:#fff;color:#64748b}
-    .alts-zone{position:relative;padding-right:46px}
-    .hidden-panel,.visually-hidden{display:none !important}
-    .hover{margin-top:10px;padding:10px 12px;border:1px solid #d7e2ef;border-radius:14px;background:#f8fbff;font-size:.84rem;line-height:1.45}
-    .tree-wrap{min-height:640px;display:flex;align-items:flex-start;justify-content:center;padding-top:6px}
-    .mermaid-wrap{width:100%;overflow:auto;display:flex;justify-content:center}
-    .mermaid-wrap svg{display:block;max-width:100%;height:auto}
-    .empty{color:var(--muted);font-size:.86rem;line-height:1.45}
-    .legend-text{font-size:.8rem;color:#475569}
-    .compact-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
-    .slider-block{margin-top:6px}
-    .slider-label{font-size:.73rem;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700}
-    input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;background:linear-gradient(90deg,#7db3e8,#3b74a4) 0/var(--val,0%) 100% no-repeat,#dde4ec;outline:none;margin:12px 0 6px;cursor:pointer}
-    input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #5b93d1;box-shadow:0 1px 4px rgba(40,70,110,.28);margin-top:0;cursor:pointer}
-    input[type="range"]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #5b93d1;box-shadow:0 1px 4px rgba(40,70,110,.28);cursor:pointer}
-    input[type="range"]::-moz-range-track{height:6px;border-radius:999px;background:#dde4ec}
-    input[type="range"]::-moz-range-progress{height:6px;border-radius:999px;background:linear-gradient(90deg,#7db3e8,#3b74a4)}
-    @media (max-width:1600px){.dashboard{grid-template-columns:280px 1fr 1.05fr 330px}}
-    @media (max-width:1280px){.dashboard{grid-template-columns:1fr}.tree-wrap{min-height:auto}}
-  </style>
 </head>
 <body>
   <div class="page">
     <section class="dashboard">
+      <!-- A: model catalog and preference knobs -->
       <div class="column">
-        <div class="card"><div class="pad">
-        <div class="head"><div><h2>Admin Panel</h2><div class="muted">Select available NL-to-SQL models</div></div><span class="letter">A</span></div>
-        <div class="selected-pill" id="selectedCount">3 selected</div>
-        <div class="stack">
-          <div><div class="group-label">Selected Models</div><div id="selectedModels" class="stack"></div></div>
-          <div><div class="group-label">Commercial</div><div id="commercialModels" class="stack"></div></div>
-          <div><div class="group-label">Open Source</div><div id="openSourceModels" class="stack"></div></div>
-          <div class="slider-block"><div class="slider-label">User Preference Value</div><input id="betaSlider" type="range" min="0" max="4" step="0.05" value="2" /></div>
-          <div class="slider-block"><div class="slider-label">Historical Preference Value</div><input id="lambdaSlider" type="range" min="0" max="1" step="0.01" value="0.45" /></div>
+        <div class="card">
+          <div class="pad">
+            <div class="head">
+              <div>
+                <h2>Admin Panel</h2>
+                <div class="muted">Select available NL-to-SQL models</div>
+              </div>
+              <span class="letter">A</span>
+            </div>
+            <div class="selected-pill" id="selectedCount">3 selected</div>
+            <div class="stack">
+              <div>
+                <div class="group-label">Selected Models</div>
+                <div id="selectedModels" class="stack"></div>
+              </div>
+              <div>
+                <div class="group-label">Commercial</div>
+                <div id="commercialModels" class="stack"></div>
+              </div>
+              <div>
+                <div class="group-label">Open Source</div>
+                <div id="openSourceModels" class="stack"></div>
+              </div>
+              <div class="slider-block">
+                <div class="slider-label">User Preference Value</div>
+                <input id="betaSlider" type="range" min="0" max="4" step="0.05" value="2" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-label">Historical Preference Value</div>
+                <input id="lambdaSlider" type="range" min="0" max="1" step="0.01" value="0.45" />
+              </div>
+            </div>
+            <span id="betaValue" class="visually-hidden">2.00</span>
+            <span id="lambdaValue" class="visually-hidden">0.45</span>
+          </div>
         </div>
-        <span id="betaValue" class="visually-hidden">2.00</span><span id="lambdaValue" class="visually-hidden">0.45</span>
-        </div></div>
       </div>
 
+      <!-- B: schema ERD, H: model preference -->
       <div class="column">
-        <div class="card"><div class="pad">
-        <div class="head"><div><h2>Schema</h2><div class="muted">Tables, keys, and SQL definition</div><div id="schemaName" class="schema-name"></div></div><span class="letter">B</span></div>
-        <select id="schemaSelect"></select>
-        <textarea id="schemaJson"></textarea>
-        <div id="schemaView" class="schema-stage"></div>
-        <div id="schemaLinks" class="prefs" style="margin-top:12px;"></div>
-        </div></div>
-        <div class="card pref-card"><div class="pad">
-          <div class="head"><div><h2>User Preference</h2></div><span class="letter">H</span></div>
-          <div id="modelPrefs" class="prefs"></div>
-        </div></div>
-      </div>
-
-      <div class="column">
-        <div class="card"><div class="pad">
-        <div class="head"><div><h2>Run</h2><div class="muted">Only selected atoms are colored</div></div><span class="letter">D</span></div>
-        <div class="stack">
-          <div class="runbar"><input id="questionInput" type="text" placeholder="Show two older students who have two pets" /><button class="btn" id="runBtn" type="button">Run</button></div>
-          <div class="query-wrap"><div class="query-row" id="queryAtoms"><div class="empty">Run a query to see NL atoms.</div></div><span class="letter side-letter">C</span></div>
-          <div class="compact-head visually-hidden"><button class="btn ghost" id="clearBtn" type="button">Clear Selection</button><span id="status" class="status"></span></div>
-          <span id="statusMirror" class="visually-hidden"></span>
+        <div class="card">
+          <div class="pad">
+            <div class="head">
+              <div>
+                <h2>Schema</h2>
+                <div class="muted">Tables, keys, and SQL definition</div>
+                <div id="schemaName" class="schema-name"></div>
+              </div>
+              <span class="letter">B</span>
+            </div>
+            <select id="schemaSelect"></select>
+            <textarea id="schemaJson"></textarea>
+            <div id="schemaView" class="schema-stage"></div>
+            <div id="schemaLinks" class="prefs" style="margin-top:12px;"></div>
+          </div>
         </div>
-        </div></div>
-        <div class="card"><div class="pad">
-          <div class="best-wrap"><div><h2 style="margin:0">Best Mappings (Atoms)</h2><div class="muted">Primary result selected by atom-level confidence + model preference</div></div><div class="best-badge" id="bestModelBadge">Best: n/a</div></div>
-          <div id="bestHeader" class="bestHeader"></div>
-          <div class="best-zone"><div id="bestAtoms" class="chips"><div class="empty">Run a question to see the best SQL atoms.</div></div><span class="letter side-letter">E</span></div>
-        </div></div>
-        <div class="card"><div class="pad">
-          <div class="head"><div><h2>Alternative atoms</h2></div><span class="letter">F</span></div>
-          <div class="compact-head visually-hidden" style="margin-bottom:10px"><button class="btn ghost" id="extrasBtn" type="button">Show Extra Atoms</button><span id="pickedAtom" class="legend-text">Click a best atom to inspect alternatives.</span></div>
-          <div class="alts-zone" id="altsZone"><div id="altAtoms" class="alt-list"><div class="empty">No atom selected.</div></div><span class="letter" id="altSideBadge" style="position:absolute;right:0;top:58%">G</span></div>
-        </div></div>
+        <div class="card pref-card">
+          <div class="pad">
+            <div class="head">
+              <div><h2>User Preference</h2></div>
+              <span class="letter">H</span>
+            </div>
+            <div id="modelPrefs" class="prefs"></div>
+          </div>
+        </div>
       </div>
 
+      <!-- C/D: NL atoms, E: best SQL atoms, F/G: alternatives -->
       <div class="column">
-        <div class="card"><div class="pad">
-          <div class="head"><div><h2>SQL Tree</h2></div><span class="letter">I</span></div>
-          <div id="sqlTree" class="tree-wrap"><div class="empty">Run a question to see the SQL tree.</div></div>
-        </div></div>
+        <div class="card">
+          <div class="pad">
+            <div class="head">
+              <div>
+                <h2>Run</h2>
+                <div class="muted">Only selected atoms are colored</div>
+              </div>
+              <span class="letter">D</span>
+            </div>
+            <div class="stack">
+              <div class="runbar">
+                <input id="questionInput" type="text" placeholder="Show two older students who have two pets" />
+                <button class="btn" id="runBtn" type="button">Run</button>
+              </div>
+              <div id="runStatus" class="run-status"></div>
+              <div class="query-wrap">
+                <div class="query-row" id="queryAtoms">
+                  <div class="empty">Run a query to see NL atoms.</div>
+                </div>
+                <span class="letter side-letter">C</span>
+              </div>
+              <div class="compact-head visually-hidden">
+                <button class="btn ghost" id="clearBtn" type="button">Clear Selection</button>
+                <span id="status" class="status"></span>
+              </div>
+              <span id="statusMirror" class="visually-hidden"></span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="pad">
+            <div class="best-wrap">
+              <div>
+                <h2 style="margin:0">Best Mappings (Atoms)</h2>
+                <div class="muted">Primary result selected by atom-level confidence + model preference</div>
+              </div>
+              <div class="best-badge" id="bestModelBadge">Best: n/a</div>
+            </div>
+            <div id="bestHeader" class="bestHeader"></div>
+            <div class="best-zone">
+              <div id="bestAtoms" class="chips">
+                <div class="empty">Run a question to see the best SQL atoms.</div>
+              </div>
+              <span class="letter side-letter">E</span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="pad">
+            <div class="head">
+              <div><h2>Alternative atoms</h2></div>
+              <span class="letter">F</span>
+            </div>
+            <div class="compact-head visually-hidden" style="margin-bottom:10px">
+              <button class="btn ghost" id="extrasBtn" type="button">Show Extra Atoms</button>
+              <span id="pickedAtom" class="legend-text">Click a best atom to inspect alternatives.</span>
+            </div>
+            <div class="alts-zone" id="altsZone">
+              <div id="altAtoms" class="alt-list">
+                <div class="empty">No atom selected.</div>
+              </div>
+              <span class="letter" id="altSideBadge" style="position:absolute;right:0;top:58%">G</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- I: SQL tree -->
+      <div class="column">
+        <div class="card">
+          <div class="pad">
+            <div class="head">
+              <div><h2>SQL Tree</h2></div>
+              <span class="letter">I</span>
+            </div>
+            <div id="sqlTree" class="tree-wrap">
+              <div class="empty">Run a question to see the SQL tree.</div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
+
+    <!-- Hidden nodes used by the alignment / hover logic -->
     <div style="display:none">
       <div id="nlAtoms"></div>
       <div id="sqlAtoms"></div>
@@ -172,967 +174,6 @@
       <div id="bestSql"></div>
     </div>
   </div>
-
-  <script>
-    const CATALOG = [
-      {id:"SQLCoder",label:"SQLCoder",group:"selected",enabled:true,checked:true},
-      {id:"T5SQL",label:"T5SQL",group:"selected",enabled:true,checked:true},
-      {id:"Llama 3.1",label:"Llama 3.1",group:"selected",enabled:true,checked:true},
-      {id:"GPT-4o",label:"GPT-4o",group:"commercial",enabled:false,checked:false},
-      {id:"Claude 3.5 Sonnet",label:"Claude 3.5 Sonnet",group:"commercial",enabled:false,checked:false},
-      {id:"Gemini 1.5 Pro",label:"Gemini 1.5 Pro",group:"commercial",enabled:false,checked:false},
-      {id:"Llama 3.1 70B",label:"Llama 3.1 70B",group:"open_source",enabled:false,checked:false},
-      {id:"DeepSeek-Coder",label:"DeepSeek-Coder",group:"open_source",enabled:false,checked:false}
-    ];
-
-    const statusEl = document.getElementById("status");
-    const bestAtomsRoot = document.getElementById("bestAtoms");
-    const altAtomsRoot = document.getElementById("altAtoms");
-    const pickedAtomEl = document.getElementById("pickedAtom");
-    const hoverInfoEl = document.getElementById("hoverInfo");
-    const bestSqlEl = document.getElementById("bestSql");
-    const sqlTreeEl = document.getElementById("sqlTree");
-    const schemaSelectEl = document.getElementById("schemaSelect");
-    let currentSqlTree = null;
-    let currentBestModel = null;
-
-    let bestAtoms = [];
-    let extraAtoms = [];
-    let nlItems = [];
-    let sqlItems = [];
-    let nlAtoms = [];
-    let selectedNlIndex = null;
-    let schemaCache = new Map();
-    let currentSchemaId = null;
-    let currentSchema = null;
-    let betaAutoRaised = false;
-    let pairColorByNlIndex = new Map();
-    let pairColorBySqlText = new Map();
-    const NL_COLORS = [
-      { fill: "rgba(167, 139, 250, 0.34)", border: "#a78bfa", text: "#7c3aed" },
-      { fill: "rgba(45, 212, 191, 0.30)", border: "#2dd4bf", text: "#0f766e" },
-      { fill: "rgba(244, 114, 182, 0.30)", border: "#f472b6", text: "#be185d" },
-      { fill: "rgba(224, 177, 132, 0.38)", border: "#d9a05f", text: "#92600e" },
-      { fill: "rgba(234, 217, 168, 0.45)", border: "#d9c07a", text: "#8a6d1f" },
-      { fill: "rgba(134, 201, 138, 0.34)", border: "#8ec98a", text: "#2f6b2f" },
-      { fill: "rgba(147, 197, 253, 0.34)", border: "#7fb0e3", text: "#2b5ea7" },
-      { fill: "rgba(245, 158, 158, 0.30)", border: "#ef9a9a", text: "#b91c1c" },
-    ];
-    const NEUTRAL_COLOR = { fill: "rgba(203, 213, 225, 0.32)", border: "#cbd5e1", text: "#475569" };
-
-    const esc = s => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
-    const tier = t => t === "high" ? "high" : (t === "med" ? "med" : "low");
-    const pct = x => `${Math.max(0, Math.min(100, Math.round((x || 0) * 100)))}%`;
-    const colorForIndex = idx => idx === null || idx === undefined || idx < 0 ? null : NL_COLORS[idx % NL_COLORS.length];
-    const prettySchemaName = dbId => String(dbId || "").replace(/_\d+$/,"").replaceAll("_"," ").replace(/\b\w/g, c => c.toUpperCase());
-
-    function rebuildPairColors() {
-      pairColorByNlIndex = new Map();
-      pairColorBySqlText = new Map();
-      const usedNl = new Set();
-      const usedSql = new Set();
-      const seenPairs = [];
-      bestAtoms.forEach(atom => {
-        const item = sqlItemForText(atom.text);
-        const nlIndex = item?.primary_nl_index;
-        if (nlIndex === undefined || nlIndex === null || nlIndex < 0) return;
-        if (usedNl.has(nlIndex) || usedSql.has(atom.text)) return;
-        usedNl.add(nlIndex);
-        usedSql.add(atom.text);
-        seenPairs.push({ nlIndex, sqlText: atom.text });
-      });
-      seenPairs.forEach((pair, idx) => {
-        const color = colorForIndex(idx);
-        pairColorByNlIndex.set(pair.nlIndex, color);
-        pairColorBySqlText.set(pair.sqlText, color);
-        const nlItem = nlItems[pair.nlIndex];
-        if (nlItem?.primary_sql_atom === pair.sqlText) {
-          pairColorBySqlText.set(nlItem.primary_sql_atom, color);
-        }
-      });
-    }
-
-    function supportFraction(support, totalModels) {
-      const total = Math.max(1, totalModels || 1);
-      return Math.max(0, Math.min(0.9, (support || 0) / total));
-    }
-
-    function bestAtomByText(text) {
-      return bestAtoms.find(atom => atom.text === text) || null;
-    }
-
-    function bestAtomConfidenceForText(text) {
-      const atom = bestAtomByText(text);
-      return atom ? supportFraction(atom.support, Object.keys(window.__lastSqls || {}).length) : confidenceForSqlText(text);
-    }
-
-    function baseNlConfidence(idx) {
-      const linkedBest = sqlItems.find(item => item.primary_nl_index === idx && pairColorBySqlText.get(item.text));
-      if (linkedBest) return bestAtomConfidenceForText(linkedBest.text);
-      return nlItems[idx]?.confidence ?? 0;
-    }
-
-    function selectedNlConfidence(idx) {
-      return baseNlConfidence(idx);
-    }
-
-    function applyConfidenceFill(el, conf, color) {
-      const bounded = Math.max(0, Math.min(1, conf || 0));
-      const visible = bounded > 0 ? Math.max(0.16, Math.min(0.78, bounded)) : 0;
-      el.style.setProperty("--fill", pct(visible));
-      el.style.setProperty("--chip-color", color?.fill || "rgba(203, 213, 225, 0)");
-      el.style.setProperty("--accent-border", color?.border || "#d2dcea");
-      el.style.setProperty("--accent-text", color?.text || "#1f2937");
-    }
-
-    function applyNlConfidenceFill(el, conf, color) {
-      const bounded = Math.max(0, Math.min(1, conf || 0));
-      const visible = bounded > 0 ? Math.max(0.16, Math.min(0.78, bounded)) : 0;
-      el.style.setProperty("--fill", pct(visible));
-      el.style.setProperty("--chip-color", color?.fill || "rgba(203, 213, 225, 0)");
-      el.style.setProperty("--accent-border", "#d2dcea");
-      el.style.setProperty("--accent-text", "#1f2937");
-    }
-
-    function sqlItemForText(text) {
-      return sqlItems.find(entry => entry.text === text) || null;
-    }
-
-    function confidenceForSqlText(text) {
-      const item = sqlItemForText(text);
-      return item?.confidence ?? 0.33;
-    }
-
-    function linkedNlIndexForSqlText(text) {
-      const item = sqlItemForText(text);
-      return item?.primary_nl_index ?? -1;
-    }
-
-    function colorForNlItem(item, idx) {
-      return item?.primary_sql_atom ? (pairColorByNlIndex.get(idx) || null) : null;
-    }
-
-    function colorForSqlItem(item, fallbackIdx) {
-      return pairColorBySqlText.get(item?.text) || null;
-    }
-
-    function colorForBestAtom(atomText) {
-      return pairColorBySqlText.get(atomText) || null;
-    }
-
-    function mermaidEscape(text) {
-      return String(text ?? "").replaceAll('"', "&quot;");
-    }
-
-    function bestModelTreeSpec(bestModel) {
-      const key = String(bestModel || "");
-      if (key === "T5SQL") {
-        return {
-          nodes: [
-            { id: "A", label: "Has_Pet" },
-            { id: "B", label: "Student" },
-            { id: "J", label: "Join on StuID" },
-            { id: "C", label: "Group by: StuID" },
-            { id: "D", label: "COUNT(*)" },
-            { id: "E", label: "HAVING COUNT = 2" },
-            { id: "F", label: "Select StuID" },
-            { id: "G", label: "Output" },
-          ],
-          edges: [
-            ["A", "J"], ["B", "J"], ["J", "C"], ["C", "D"], ["D", "E"], ["E", "F"], ["F", "G"]
-          ],
-          highlightMap: {
-            "(FROM has_pet)": "A",
-            "(FROM student)": "B",
-            "(JOIN student ON has_pet.stuid = student.stuid)": "J",
-            "(GROUP_BY has_pet.stuid)": "C",
-            "(HAVING count(*) = 2)": "E",
-            "(SELECT has_pet.stuid)": "F",
-          }
-        };
-      }
-      if (key === "Llama 3.1") {
-        return {
-          nodes: [
-            { id: "A", label: "Student" },
-            { id: "B", label: "Has_Pet" },
-            { id: "J", label: "Join on StuID" },
-            { id: "F", label: "Filter: Age > 25" },
-            { id: "S", label: "Filter: PetID IN subquery" },
-            { id: "P", label: "Pets" },
-            { id: "H2", label: "Has_Pet" },
-            { id: "J2", label: "Join Pets and Has_Pet in subquery" },
-            { id: "G", label: "Group by: h2.pet_id" },
-            { id: "C", label: "COUNT(*)" },
-            { id: "HV", label: "HAVING COUNT = 2" },
-            { id: "SEL", label: "Select: LName, Fname, pet_type" },
-            { id: "O", label: "Output" },
-          ],
-          edges: [
-            ["A", "J"], ["B", "J"], ["J", "F"], ["F", "S"], ["P", "J2"], ["H2", "J2"], ["J2", "G"], ["G", "C"], ["C", "HV"], ["HV", "S"], ["S", "SEL"], ["SEL", "O"]
-          ],
-          highlightMap: {
-            "(FROM student)": "A",
-            "(JOIN has_pet ON student.stuid = has_pet.stuid)": "J",
-            "(WHERE student.age > 25 and pets.pet_age < 5)": "F",
-            "(WHERE student.age > 21 and has_pet.petid in (select has_pet.petid from has_pet cross join pets where has_pet.stuid = student.stuid group by has_pet.petid having count(pets.pettype) = 2))": "S",
-            "(JOIN pets ON has_pet.petid = pets.petid)": "J2",
-            "(GROUP_BY has_pet.petid)": "G",
-            "(HAVING count(pets.pettype) = 2)": "HV",
-            "(SELECT student.lname, student.fname, has_pet.petid, pets.pettype)": "SEL",
-            "(SELECT student.lname, student.fname, has_pet.petid)": "SEL",
-          }
-        };
-      }
-      return {
-        nodes: [
-          { id: "A", label: "Student" },
-          { id: "B", label: "Has_Pet" },
-          { id: "J", label: "Join on StuID" },
-          { id: "C", label: "Group by: fname, lname" },
-          { id: "D", label: "COUNT(h.stuid)" },
-          { id: "E", label: "HAVING COUNT >= 2" },
-          { id: "F", label: "Order by: Age DESC" },
-          { id: "G", label: "LIMIT 2" },
-          { id: "H", label: "Select: fname, lname, pet_count" },
-          { id: "O", label: "Output" },
-        ],
-        edges: [
-          ["A", "J"], ["B", "J"], ["J", "C"], ["C", "D"], ["D", "E"], ["E", "F"], ["F", "G"], ["G", "H"], ["H", "O"]
-        ],
-        highlightMap: {
-          "(FROM student)": "A",
-          "(FROM has_pet)": "B",
-          "(JOIN has_pet ON student.stuid = has_pet.stuid)": "J",
-          "(GROUP_BY student.fname, student.lname)": "C",
-          "(SELECT student.fname, student.lname, count(has_pet.stuid) as pet_count)": "H",
-          "(HAVING count(has_pet.stuid) >= 2)": "E",
-          "(ORDER_BY student.age desc)": "F",
-          "(LIMIT 2)": "G",
-        }
-      };
-    }
-
-    function setBlueSelectionFill(el, conf) {
-      applyConfidenceFill(el, conf, {
-        fill: "rgba(96,165,250,.28)",
-        border: "#60a5fa",
-        text: "#1d4ed8"
-      });
-    }
-
-    function clearSelectedSqlHighlights() {
-      document.querySelectorAll("#sqlAtoms .chip.active, #bestAtoms .atom.active, #bestAtoms .atom.selected").forEach(el => {
-        el.classList.remove("active");
-        el.classList.remove("selected");
-      });
-      document.querySelectorAll("#sqlAtoms .chip").forEach((el, idx) => {
-        const item = sqlItems[idx];
-        if (!item) return;
-        applyConfidenceFill(el, item.confidence, colorForSqlItem(item, idx));
-      });
-      document.querySelectorAll("#bestAtoms .atom").forEach(el => {
-        const text = el.textContent.trim();
-        const confidence = bestAtomConfidenceForText(text);
-        applyConfidenceFill(el, confidence, colorForBestAtom(text));
-      });
-      renderTree(currentSqlTree, null);
-    }
-
-    function resetNlChipColors() {
-      document.querySelectorAll("#nlAtoms .chip, #queryAtoms .chip").forEach(el => el.classList.remove("active"));
-      nlItems.forEach((item, idx) => {
-        const baseColor = colorForNlItem(item, idx);
-        const conf = baseNlConfidence(idx);
-        const nlChip = document.querySelector(`#nlAtoms [data-idx="${idx}"]`);
-        const queryChip = document.querySelector(`#queryAtoms [data-idx="${idx}"]`);
-        if (nlChip) applyNlConfidenceFill(nlChip, conf, baseColor);
-        if (queryChip) applyNlConfidenceFill(queryChip, conf, baseColor);
-      });
-    }
-
-    function highlightMappedSqlForNl(nlIndex) {
-      clearSelectedSqlHighlights();
-      sqlItems.forEach((item, idx) => {
-        if (item.primary_nl_index === nlIndex) {
-          const sqlChip = document.querySelector(`#sqlAtoms [data-idx="${idx}"]`);
-          if (sqlChip) {
-            sqlChip.classList.add("active");
-            setBlueSelectionFill(sqlChip, item.confidence);
-          }
-        }
-      });
-      document.querySelectorAll("#bestAtoms .atom").forEach(el => {
-        const text = el.textContent.trim();
-        if (linkedNlIndexForSqlText(text) === nlIndex) {
-          el.classList.add("active");
-          setBlueSelectionFill(el, bestAtomConfidenceForText(text));
-        } else {
-          el.classList.remove("active");
-        }
-      });
-      const selectedSqlText = sqlItems.find(item => item.primary_nl_index === nlIndex)?.text || null;
-      renderTree(currentSqlTree, selectedSqlText);
-    }
-
-    function paintSlider(input) {
-      const min = Number(input.min), max = Number(input.max), v = Number(input.value);
-      const p = max > min ? ((v - min) / (max - min)) * 100 : 0;
-      input.style.setProperty("--val", p + "%");
-    }
-
-    function paintSliders() {
-      paintSlider(document.getElementById("betaSlider"));
-      paintSlider(document.getElementById("lambdaSlider"));
-      document.getElementById("betaValue").textContent = Number(document.getElementById("betaSlider").value).toFixed(2);
-      document.getElementById("lambdaValue").textContent = Number(document.getElementById("lambdaSlider").value).toFixed(2);
-    }
-
-    function autoRaiseBetaAfterFirstRun() {
-      if (betaAutoRaised) return false;
-      const betaSlider = document.getElementById("betaSlider");
-      const current = Number(betaSlider.value);
-      if (current > 0) {
-        betaAutoRaised = true;
-        return false;
-      }
-      betaSlider.value = "2";
-      paintSliders();
-      betaAutoRaised = true;
-      return true;
-    }
-
-    function renderModelGroups() {
-      const roots = {
-        selected: document.getElementById("selectedModels"),
-        commercial: document.getElementById("commercialModels"),
-        open_source: document.getElementById("openSourceModels")
-      };
-      Object.values(roots).forEach(root => root.innerHTML = "");
-      CATALOG.forEach(model => {
-        const row = document.createElement("label");
-        row.className = `model-row${model.enabled ? "" : " off"}`;
-        const control = model.enabled
-          ? `<span class="model-dot"></span><input type="checkbox" data-model="${esc(model.id)}" ${model.checked ? "checked" : ""} style="display:none" />`
-          : `<input type="checkbox" data-model="${esc(model.id)}" ${model.checked ? "checked" : ""} disabled />`;
-        const right = model.enabled && model.checked ? `<span class="pill">active</span>` : "";
-        row.innerHTML = `<div class="model-left">${control}<span>${esc(model.label)}</span></div>${right}`;
-        roots[model.group].appendChild(row);
-      });
-      document.getElementById("selectedCount").textContent = `${activeModels().length} selected`;
-    }
-
-    function activeModels() {
-      return CATALOG.filter(model => model.enabled && document.querySelector(`input[data-model="${CSS.escape(model.id)}"]`)?.checked);
-    }
-
-    function renderPrefs(prefMap = null) {
-      const root = document.getElementById("modelPrefs");
-      const active = activeModels().map(model => model.id);
-      if (!active.length) {
-        root.innerHTML = `<span class="badge">Select at least one active model</span>`;
-        return;
-      }
-      if (!prefMap) {
-        const even = 1 / active.length;
-        prefMap = Object.fromEntries(active.map(id => [id, even]));
-      }
-      root.innerHTML = active.map(id => `<span class="badge">${esc(id)}: <b>${Math.round((prefMap[id] || 0) * 100)}%</b></span>`).join("");
-    }
-
-    function parseSchema() {
-      return JSON.parse(document.getElementById("schemaJson").value.trim());
-    }
-
-    function preferredSchemaOrder(items) {
-      const preferred = ["pets_1", "dorm_1"];
-      return [...items].sort((a, b) => {
-        const ai = preferred.indexOf(a.db_id);
-        const bi = preferred.indexOf(b.db_id);
-        const av = ai === -1 ? 999 : ai;
-        const bv = bi === -1 ? 999 : bi;
-        if (av !== bv) return av - bv;
-        return String(a.db_id).localeCompare(String(b.db_id));
-      });
-    }
-
-    async function loadSchemaList() {
-      const res = await fetch("/api/schemas");
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
-      const schemas = preferredSchemaOrder(data.schemas || []);
-
-      schemaSelectEl.innerHTML = schemas.map(item =>
-        `<option value="${esc(item.db_id)}">${esc(prettySchemaName(item.db_id))}</option>`
-      ).join("");
-
-      const defaultDb = schemas.find(item => item.db_id === "pets_1")?.db_id
-        || schemas.find(item => item.db_id === "dorm_1")?.db_id
-        || schemas[0]?.db_id;
-
-      if (defaultDb) {
-        schemaSelectEl.value = defaultDb;
-        await loadSchemaById(defaultDb);
-      }
-    }
-
-    async function loadSchemaById(dbId) {
-      if (!dbId) return;
-      currentSchemaId = dbId;
-      let schema = schemaCache.get(dbId);
-      if (!schema) {
-        const res = await fetch(`/api/schema/${encodeURIComponent(dbId)}`);
-        if (!res.ok) throw new Error(await res.text());
-        const data = await res.json();
-        schema = data.schema;
-        schemaCache.set(dbId, schema);
-      }
-
-      document.getElementById("schemaJson").value = JSON.stringify(schema, null, 2);
-      renderSchema(schema);
-    }
-
-    function displayType(t) {
-      const v = String(t || "text").toLowerCase();
-      if (v === "number") return "int";
-      return v;
-    }
-
-    function renderSchema(schema) {
-      const schemaView = document.getElementById("schemaView");
-      const schemaLinks = document.getElementById("schemaLinks");
-      document.getElementById("schemaName").textContent = prettySchemaName(currentSchemaId);
-      currentSchema = schema;
-      const tables = schema.table_names_original || [];
-      const cols = schema.column_names_original || [];
-      const types = schema.column_types || [];
-      const pk = new Set(schema.primary_keys || []);
-      const fks = (schema.foreign_keys || []).filter(f => Array.isArray(f) && f.length === 2);
-      const fkSet = new Set(fks.map(f => f[0]));
-      const byTable = tables.map(() => []);
-
-      cols.forEach(([ti, col], idx) => {
-        if (ti === -1 || !byTable[ti]) return;
-        byTable[ti].push({ idx, name: col, type: displayType(types[idx]), pk: pk.has(idx), fk: fkSet.has(idx) });
-      });
-
-      schemaView.className = "schema-stage";
-      schemaView.innerHTML = "";
-      schemaLinks.innerHTML = "";
-      if (!tables.length) {
-        schemaView.innerHTML = `<div class="empty">No tables in this schema.</div>`;
-        return;
-      }
-
-      const wrap = document.createElement("div");
-      wrap.className = "erd-stage";
-      const rowEl = document.createElement("div");
-      rowEl.className = "erd-tables";
-      tables.forEach((name, ti) => {
-        const colsOf = byTable[ti];
-        const isLink = colsOf.length > 0 && colsOf.every(c => c.fk);
-        const box = document.createElement("div");
-        box.className = "erd-table" + (isLink ? " link" : "");
-        box.innerHTML = `<div class="t-head">${esc(name)}</div>` + colsOf.map(c =>
-          `<div class="erd-row${c.pk ? " pk" : ""}" data-col="${c.idx}"><span class="cn">${c.pk ? `<strong>${esc(c.name)}</strong>` : esc(c.name)}${c.pk ? `<span class="erd-icon">🔑</span>` : (c.fk ? `<span class="erd-icon">🔗</span>` : "")}</span><span class="ty">${esc(c.type)}</span></div>`
-        ).join("");
-        rowEl.appendChild(box);
-      });
-      wrap.appendChild(rowEl);
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.classList.add("erd-svg");
-      wrap.appendChild(svg);
-      schemaView.appendChild(wrap);
-      requestAnimationFrame(() => drawErdLinks(wrap, schema));
-    }
-
-    function drawErdLinks(wrap, schema) {
-      if (!wrap || !wrap.isConnected) return;
-      const svg = wrap.querySelector(".erd-svg");
-      const stageRect = wrap.getBoundingClientRect();
-      const w = wrap.offsetWidth, h = wrap.offsetHeight;
-      svg.setAttribute("width", w);
-      svg.setAttribute("height", h);
-      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-      const colPos = {};
-      wrap.querySelectorAll(".erd-table").forEach(tbl => {
-        const tr = tbl.getBoundingClientRect();
-        tbl.querySelectorAll(".erd-row[data-col]").forEach(row => {
-          const rr = row.getBoundingClientRect();
-          colPos[row.dataset.col] = {
-            left: tr.left - stageRect.left,
-            right: tr.right - stageRect.left,
-            y: rr.top - stageRect.top + rr.height / 2
-          };
-        });
-      });
-      const parts = [];
-      (schema.foreign_keys || []).forEach(f => {
-        if (!Array.isArray(f) || f.length !== 2) return;
-        const [fk, pk] = f;
-        const F = colPos[fk], P = colPos[pk];
-        if (!F || !P) return;
-        let x1, y1, x2, y2, dir;
-        if (P.left <= F.left) { x1 = P.right; y1 = P.y; x2 = F.left; y2 = F.y; dir = 1; }
-        else { x1 = P.left; y1 = P.y; x2 = F.right; y2 = F.y; dir = -1; }
-        const footBase = x2 - dir * 12;
-        const midX = (x1 + footBase) / 2;
-        const path = Math.abs(y1 - y2) < 1
-          ? `M ${x1} ${y1} L ${footBase} ${y2}`
-          : `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${footBase} ${y2}`;
-        const nearAnchor = dir === 1 ? "start" : "end";
-        const farAnchor = dir === 1 ? "end" : "start";
-        parts.push(`<path class="rel-line" d="${path}"/>`);
-        parts.push(`<circle class="rel-dot" cx="${x1}" cy="${y1}" r="4"/>`);
-        parts.push(`<path class="rel-line" d="M ${footBase} ${y2} L ${x2} ${y2 - 8} M ${footBase} ${y2} L ${x2} ${y2} M ${footBase} ${y2} L ${x2} ${y2 + 8}"/>`);
-        parts.push(`<text class="rel-text" x="${x1 + dir * 7}" y="${y1 - 6}" text-anchor="${nearAnchor}">0..1</text>`);
-        parts.push(`<text class="rel-text" x="${footBase - dir * 3}" y="${y2 + 13}" text-anchor="${farAnchor}">*</text>`);
-      });
-      svg.innerHTML = parts.join("");
-    }
-
-    window.addEventListener("resize", () => {
-      const wrap = document.querySelector("#schemaView .erd-stage");
-      if (wrap && currentSchema) drawErdLinks(wrap, currentSchema);
-    });
-
-    function clearHover() {
-      document.querySelectorAll(".chip").forEach(el => el.classList.remove("dim","linked"));
-      if (selectedNlIndex !== null) {
-        const nlChip = document.querySelector(`#nlAtoms [data-idx="${selectedNlIndex}"]`);
-        const queryChip = document.querySelector(`#queryAtoms [data-idx="${selectedNlIndex}"]`);
-        const conf = selectedNlConfidence(selectedNlIndex);
-        nlChip?.classList.add("active");
-        queryChip?.classList.add("active");
-        if (nlChip) setBlueSelectionFill(nlChip, conf);
-        if (queryChip) setBlueSelectionFill(queryChip, conf);
-        highlightMappedSqlForNl(selectedNlIndex);
-      }
-      hoverInfoEl.textContent = "Hover an atom to inspect linked atoms.";
-    }
-
-    function hoverInfo(title, links, side) {
-      if (!links || !links.length) {
-        hoverInfoEl.innerHTML = `<strong>${esc(title)}</strong><br/>No linked atoms above threshold.`;
-        return;
-      }
-      hoverInfoEl.innerHTML = `<strong>${esc(title)}</strong><br/>${links.map(link => `<div>${esc(side === "nl" ? `${link.sql_atom} (${(link.confidence || 0).toFixed(3)})` : `${link.nl_atom} (${(link.confidence || 0).toFixed(3)})`)}</div>`).join("")}`;
-    }
-
-    function hoverNl(idx) {
-      clearHover();
-      const item = nlItems[idx];
-      document.querySelector(`#nlAtoms [data-idx="${idx}"]`)?.classList.add("active");
-      const linked = new Set((item.links || []).map(x => x.sql_index));
-      document.querySelectorAll("#nlAtoms .chip").forEach(el => { if (Number(el.dataset.idx) !== idx) el.classList.add("dim"); });
-      document.querySelectorAll("#sqlAtoms .chip").forEach(el => linked.has(Number(el.dataset.idx)) ? el.classList.add("linked") : el.classList.add("dim"));
-      hoverInfo(`NL atom: ${item.text}`, item.links, "nl");
-    }
-
-    function hoverSql(idx) {
-      clearHover();
-      const item = sqlItems[idx];
-      document.querySelector(`#sqlAtoms [data-idx="${idx}"]`)?.classList.add("active");
-      const linked = new Set((item.links || []).map(x => x.nl_index));
-      document.querySelectorAll("#sqlAtoms .chip").forEach(el => { if (Number(el.dataset.idx) !== idx) el.classList.add("dim"); });
-      document.querySelectorAll("#nlAtoms .chip").forEach(el => linked.has(Number(el.dataset.idx)) ? el.classList.add("linked") : el.classList.add("dim"));
-      hoverInfo(`SQL atom: ${item.text}`, item.links, "sql");
-    }
-
-    function chooseNl(idx) {
-      selectedNlIndex = idx;
-      clearAtomSelection();
-      clearSelectedSqlHighlights();
-      resetNlChipColors();
-      const nlChip = document.querySelector(`#nlAtoms [data-idx="${idx}"]`);
-      const queryChip = document.querySelector(`#queryAtoms [data-idx="${idx}"]`);
-      const conf = selectedNlConfidence(idx);
-      nlChip?.classList.add("active");
-      queryChip?.classList.add("active");
-      if (nlChip) setBlueSelectionFill(nlChip, conf);
-      if (queryChip) setBlueSelectionFill(queryChip, conf);
-      highlightMappedSqlForNl(idx);
-    }
-
-    function renderNlAtoms(payload) {
-      nlItems = payload.nl_items || [];
-      nlAtoms = nlItems.map(item => item.text);
-      selectedNlIndex = null;
-      rebuildPairColors();
-      const nlRoot = document.getElementById("nlAtoms");
-      const queryRoot = document.getElementById("queryAtoms");
-      nlRoot.innerHTML = queryRoot.innerHTML = "";
-      if (!nlItems.length) {
-        nlRoot.innerHTML = queryRoot.innerHTML = `<div class="empty">No NL atoms returned.</div>`;
-        return;
-      }
-      nlItems.forEach((item, idx) => {
-        const nlChip = document.createElement("button");
-        nlChip.type = "button";
-        nlChip.className = "chip";
-        nlChip.dataset.idx = idx;
-        nlChip.innerHTML = `<span>${esc(item.text)}</span>`;
-        applyNlConfidenceFill(nlChip, baseNlConfidence(idx), colorForNlItem(item, idx));
-        nlChip.addEventListener("mouseenter", () => hoverNl(idx));
-        nlChip.addEventListener("mouseleave", clearHover);
-        nlChip.addEventListener("click", () => chooseNl(idx));
-        nlRoot.appendChild(nlChip);
-
-        const qChip = nlChip.cloneNode(true);
-        qChip.addEventListener("mouseenter", () => hoverNl(idx));
-        qChip.addEventListener("mouseleave", clearHover);
-        qChip.addEventListener("click", () => chooseNl(idx));
-        queryRoot.appendChild(qChip);
-      });
-    }
-
-    function renderSqlAtoms(payload) {
-      sqlItems = payload.sql_items || [];
-      rebuildPairColors();
-      const root = document.getElementById("sqlAtoms");
-      root.innerHTML = "";
-      if (!sqlItems.length) {
-        root.innerHTML = `<div class="empty">No SQL atoms returned.</div>`;
-        return;
-      }
-      sqlItems.forEach((item, idx) => {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "chip";
-        chip.dataset.idx = idx;
-        chip.innerHTML = `<span>${esc(item.text)}</span>`;
-        applyConfidenceFill(chip, item.confidence, colorForSqlItem(item, idx));
-        chip.addEventListener("mouseenter", () => hoverSql(idx));
-        chip.addEventListener("mouseleave", clearHover);
-        chip.addEventListener("click", () => {
-          const match = bestAtoms.find(atom => atom.text === item.text);
-          if (match) document.querySelector(`#bestAtoms [data-id="${match.id}"]`)?.click();
-        });
-        root.appendChild(chip);
-      });
-    }
-
-    function renderBestHeader(payload) {
-      const scores = payload.model_scores || {};
-      const best = payload.best_model || "n/a";
-      const score = scores[best]?.S_final ?? 0;
-      document.getElementById("bestModelBadge").textContent = `Best: ${best}`;
-      document.getElementById("bestHeader").innerHTML = `
-        <div class="metric"><span class="muted">Final score</span><strong>${score.toFixed(3)}</strong></div>
-      `;
-    }
-
-    function clearAtomSelection() {
-      document.querySelectorAll("#bestAtoms .atom.selected").forEach(el => el.classList.remove("selected"));
-      clearSelectedSqlHighlights();
-      pickedAtomEl.textContent = "Click a best atom to inspect alternatives.";
-      altAtomsRoot.innerHTML = `<div class="empty">No atom selected.</div>`;
-      positionAltBadge();
-    }
-
-    async function sendClickFeedback(body) {
-      const res = await fetch("/api/click", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
-      if (!res.ok) throw new Error(await res.text());
-      return res.json();
-    }
-
-    function positionAltBadge() {
-      const badge = document.getElementById("altSideBadge");
-      const zone = document.getElementById("altsZone");
-      if (!badge || !zone) return;
-      const items = altAtomsRoot.querySelectorAll(".alt-item");
-      if (items.length >= 2) {
-        const item = items[1];
-        badge.style.top = (item.offsetTop + item.offsetHeight / 2) + "px";
-        badge.style.transform = "translateY(-50%)";
-      } else {
-        badge.style.top = "58%";
-        badge.style.transform = "translateY(-50%)";
-      }
-    }
-
-    function renderAlternatives(atom) {
-      const alts = (atom.alternatives || []).filter(x => (x.text || "").toLowerCase() !== (atom.text || "").toLowerCase());
-      if (!alts.length) {
-        altAtomsRoot.innerHTML = `<div class="empty">No alternative atoms. All active models agree here.</div>`;
-        positionAltBadge();
-        return;
-      }
-      altAtomsRoot.innerHTML = "";
-      alts.forEach(alt => {
-        const box = document.createElement("div");
-        box.className = "alt-item";
-        box.innerHTML = `<div class="item-top"><span class="smalltag">${esc(alt.model)}</span><span class="badge visually-hidden">${esc(alt.colorTier)} · support ${alt.support}</span></div><div class="alt-main"><div class="sql-pill"><span>${esc(alt.text)}</span></div><button class="btn" type="button">Prefer this atom</button></div>`;
-        const pill = box.querySelector(".sql-pill");
-        setBlueSelectionFill(pill, supportFraction(alt.support, Object.keys(window.__lastSqls || {}).length));
-        box.querySelector("button").addEventListener("click", async () => {
-          if (selectedNlIndex === null) {
-            alert("Select an NL atom first so the preference can be stored.");
-            return;
-          }
-          try {
-            statusEl.textContent = "Saving preference...";
-            await sendClickFeedback({
-              nl_atom: nlAtoms[selectedNlIndex],
-              nl_index: selectedNlIndex,
-              sql_atom: alt.text,
-              model_name: alt.model
-            });
-            statusEl.textContent = `Preference saved for "${nlAtoms[selectedNlIndex]}".`;
-            document.getElementById("runBtn").click();
-          } catch (err) {
-            statusEl.textContent = "Error.";
-            alert(`Failed to save click feedback: ${err.message}`);
-          }
-        });
-        altAtomsRoot.appendChild(box);
-      });
-      positionAltBadge();
-    }
-
-    function renderBestAtoms(payload) {
-      bestAtoms = payload.best_atoms || [];
-      extraAtoms = payload.extra_atoms || [];
-      rebuildPairColors();
-      resetNlChipColors();
-      document.querySelectorAll("#sqlAtoms .chip").forEach((el, idx) => {
-        const item = sqlItems[idx];
-        if (!item) return;
-        applyConfidenceFill(el, item.confidence, colorForSqlItem(item, idx));
-      });
-      renderBestHeader(payload);
-      if (!bestAtoms.length) {
-        bestAtomsRoot.innerHTML = `<div class="empty">No atoms returned.</div>`;
-        return;
-      }
-      bestAtomsRoot.innerHTML = "";
-      bestAtoms.forEach(atom => {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = `atom ${tier(atom.colorTier)}`;
-        chip.dataset.id = atom.id;
-        chip.innerHTML = `<span>${esc(atom.text)}</span>`;
-        chip.title = `${atom.bucket} · support ${atom.support}`;
-        const sqlItem = sqlItemForText(atom.text) || (payload.sql_items || []).find(item => item.text === atom.text);
-        const linkedIdx = sqlItem?.primary_nl_index ?? -1;
-        const confidence = supportFraction(atom.support, Object.keys(payload.sqls || {}).length);
-        applyConfidenceFill(chip, confidence, colorForBestAtom(atom.text));
-        chip.addEventListener("click", () => {
-          clearSelectedSqlHighlights();
-          chip.classList.add("selected");
-          chip.classList.add("active");
-          setBlueSelectionFill(chip, confidence);
-          pickedAtomEl.textContent = `Selected (${atom.bucket}): "${atom.text}"`;
-          renderTree(currentSqlTree, atom.text);
-          renderAlternatives(atom);
-        });
-        bestAtomsRoot.appendChild(chip);
-      });
-      clearAtomSelection();
-    }
-
-    function renderExtraAtoms() {
-      pickedAtomEl.textContent = "Showing extra atoms that appear in other models but not in the best SQL.";
-      if (!extraAtoms.length) {
-        altAtomsRoot.innerHTML = `<div class="empty">No extra atoms found.</div>`;
-        positionAltBadge();
-        return;
-      }
-      altAtomsRoot.innerHTML = "";
-      extraAtoms.forEach(atom => {
-        const box = document.createElement("div");
-        box.className = "alt-item";
-
-        const modelName = atom.sourceModel || atom.alternatives?.[0]?.model || atom.supportModels?.[0] || "Unknown";
-        box.innerHTML = `
-          <div class="item-top"><span class="smalltag">${esc(modelName)}</span><span class="badge visually-hidden">${esc(atom.colorTier)} · support ${atom.support}</span></div>
-          <div class="alt-main"><div class="sql-pill"><span>${esc(atom.text)}</span></div><button class="btn" type="button">Prefer this atom</button></div>
-        `;
-        const pill = box.querySelector(".sql-pill");
-        setBlueSelectionFill(pill, supportFraction(atom.support, Object.keys(window.__lastSqls || {}).length));
-
-        box.querySelector("button").addEventListener("click", async () => {
-          if (selectedNlIndex === null) {
-            alert("Select an NL atom first so the preference can be stored.");
-            return;
-          }
-          try {
-            statusEl.textContent = "Saving preference...";
-            await sendClickFeedback({
-              nl_atom: nlAtoms[selectedNlIndex],
-              nl_index: selectedNlIndex,
-              sql_atom: atom.text,
-              model_name: modelName
-            });
-            statusEl.textContent = `Preference saved for "${nlAtoms[selectedNlIndex]}".`;
-            document.getElementById("runBtn").click();
-          } catch (err) {
-            statusEl.textContent = "Error.";
-            alert(`Failed to save click feedback: ${err.message}`);
-          }
-        });
-
-        altAtomsRoot.appendChild(box);
-      });
-      positionAltBadge();
-    }
-
-    function renderSqlList(sqls, scores = {}) {
-      const root = document.getElementById("sqlList");
-      const entries = Object.entries(sqls || {});
-      if (!entries.length) {
-        root.innerHTML = `<div class="empty">No SQL generated.</div>`;
-        return;
-      }
-      root.innerHTML = entries.map(([model, sql]) => `<div class="sql-item"><div class="item-top"><div class="muted">${esc(model)}</div><span class="badge">S_final ${(scores[model]?.S_final || 0).toFixed(3)}</span></div><div class="sql-pill" style="white-space:normal">${esc(sql)}</div></div>`).join("");
-    }
-
-    async function renderTree(tree, selectedAtomText = null) {
-      currentSqlTree = tree || null;
-      if (!currentBestModel) {
-        sqlTreeEl.innerHTML = `<div class="empty">No SQL tree available for this query.</div>`;
-        return;
-      }
-      const spec = bestModelTreeSpec(currentBestModel);
-      const highlightedNode = selectedAtomText ? spec.highlightMap[String(selectedAtomText)] : null;
-      const lines = [
-        '%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#efeaf8", "primaryBorderColor": "#c9c2dd", "primaryTextColor": "#374151", "lineColor": "#9aa3b2", "fontFamily": "Segoe UI, Tahoma, sans-serif", "fontSize": "13px"}}}%%',
-        'flowchart TD'
-      ];
-      spec.nodes.forEach(node => {
-        lines.push(`    ${node.id}["${mermaidEscape(node.label)}"]`);
-      });
-      spec.edges.forEach(([from, to]) => {
-        lines.push(`    ${from} --> ${to}`);
-      });
-      if (highlightedNode) {
-        lines.push(`    style ${highlightedNode} fill:#fdecec,stroke:#e02424,stroke-width:2px,color:#000`);
-      }
-      const mermaidCode = lines.join("\n");
-      if (window.mermaid && typeof window.mermaid.render === "function") {
-        try {
-          if (!window.__mermaidInitDone) {
-            window.mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: "base", themeVariables: { primaryColor: "#efeaf8", primaryBorderColor: "#c9c2dd", primaryTextColor: "#374151", lineColor: "#9aa3b2", fontFamily: "Segoe UI, Tahoma, sans-serif", fontSize: "13px" } });
-            window.__mermaidInitDone = true;
-          }
-          const renderId = `sqlTreeMermaid_${Date.now()}`;
-          const result = await window.mermaid.render(renderId, mermaidCode);
-          sqlTreeEl.innerHTML = `<div class="mermaid-wrap">${result.svg}</div>`;
-          return;
-        } catch (err) {
-          console.error("Mermaid render failed", err);
-        }
-      }
-      sqlTreeEl.innerHTML = `<pre class="empty" style="white-space:pre-wrap">${esc(mermaidCode)}</pre>`;
-    }
-
-    async function runQuery() {
-      statusEl.textContent = "Running...";
-      bestSqlEl.textContent = "Generating...";
-      clearHover();
-      clearAtomSelection();
-
-      let schema;
-      try {
-        schema = parseSchema();
-      } catch (err) {
-        statusEl.textContent = "";
-        alert(`Schema JSON is invalid: ${err.message}`);
-        return;
-      }
-
-      const question = document.getElementById("questionInput").value.trim();
-      if (!question) {
-        statusEl.textContent = "";
-        alert("Enter a natural-language question.");
-        return;
-      }
-
-      const active = activeModels();
-      if (!active.length) {
-        statusEl.textContent = "";
-        alert("Select at least one active model.");
-        return;
-      }
-
-      renderSchema(schema);
-      const body = {
-        question,
-        schema_json: schema,
-        enable_ollama: active.some(model => model.id === "Llama 3.1"),
-        enable_t5: active.some(model => model.id === "T5SQL"),
-        enable_sqlcoder: active.some(model => model.id === "SQLCoder"),
-        beta: Number(document.getElementById("betaSlider").value),
-        lambda_model_pref: Number(document.getElementById("lambdaSlider").value)
-      };
-
-      try {
-        const res = await fetch("/api/run", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        });
-        const raw = await res.json().catch(async () => ({ error: await res.text() }));
-        if (!res.ok) throw new Error(raw.error || JSON.stringify(raw));
-        const payload = raw.sqls;
-        window.__lastSqls = payload.sqls || {};
-        currentBestModel = payload.best_model || null;
-
-        renderPrefs(payload.model_pref_normalized || null);
-        renderNlAtoms(payload);
-        renderSqlAtoms(payload);
-        renderBestAtoms(payload);
-        renderSqlList(payload.sqls, payload.model_scores || {});
-        renderTree(payload.sql_tree);
-        bestSqlEl.textContent = payload.best_canon_sql || payload.best_sql || "No SQL generated.";
-        const betaRaised = autoRaiseBetaAfterFirstRun();
-        statusEl.textContent = betaRaised ? "Done. Beta auto-updated for future runs." : "Done.";
-      } catch (err) {
-        statusEl.textContent = "Error.";
-        bestSqlEl.textContent = "Run failed.";
-        alert(`Run failed: ${err.message}`);
-      }
-    }
-
-    document.getElementById("runBtn").addEventListener("click", runQuery);
-    document.getElementById("extrasBtn").addEventListener("click", renderExtraAtoms);
-    document.getElementById("clearBtn").addEventListener("click", () => {
-      selectedNlIndex = null;
-      resetNlChipColors();
-      clearAtomSelection();
-    });
-    document.getElementById("betaSlider").addEventListener("input", paintSliders);
-    document.getElementById("lambdaSlider").addEventListener("input", paintSliders);
-    document.getElementById("schemaJson").addEventListener("input", () => {
-      try { renderSchema(parseSchema()); } catch { document.getElementById("schemaView").innerHTML = `<div class="empty">Schema preview will appear here when the JSON is valid.</div>`; document.getElementById("schemaLinks").innerHTML = ""; }
-    });
-    schemaSelectEl.addEventListener("change", async () => {
-      try {
-        await loadSchemaById(schemaSelectEl.value);
-      } catch (err) {
-        alert(`Failed to load schema: ${err.message}`);
-      }
-    });
-    document.addEventListener("change", event => {
-      if (event.target.matches("input[data-model]")) {
-        const model = CATALOG.find(item => item.id === event.target.dataset.model);
-        if (model) model.checked = event.target.checked;
-        renderModelGroups();
-        renderPrefs();
-      }
-    });
-    document.getElementById("questionInput").value = "Show two older students who have two pets";
-
-    paintSliders();
-    renderModelGroups();
-    renderPrefs();
-    loadSchemaList().catch(err => {
-      document.getElementById("schemaView").innerHTML = `<div class="empty">Failed to load Spider schemas: ${esc(err.message)}</div>`;
-    });
-  </script>
+  <script src="/static/js/app.js"></script>
 </body>
 </html>

@@ -1,6 +1,9 @@
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.DS_Store
 .agents/
 .codex/
 memory_store.json

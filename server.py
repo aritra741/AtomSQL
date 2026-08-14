@@ -1,8 +1,14 @@
+"""Flask entry point for the AtomSQL VLDB demo."""
+
+from __future__ import annotations
+
 import json
+import logging
 import os
 
-from flask import Flask, request, jsonify, send_from_directory
-from backend import (
+from flask import Flask, jsonify, request, send_from_directory
+
+from atomsql import (
     generate_three_sqls,
     load_memory_store,
     save_memory_store,
@@ -10,9 +16,10 @@ from backend import (
     update_model_pref,
 )
 
-app = Flask(__name__, static_folder="static")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+TABLES_JSON_PATH = os.path.join(ROOT, "data", "tables.json")
 
-TABLES_JSON_PATH = os.path.join(os.path.dirname(__file__), "tables.json")
+app = Flask(__name__, static_folder="static")
 _SCHEMA_BY_ID = None
 
 
@@ -27,7 +34,7 @@ def _load_schemas():
 
 @app.get("/")
 def index():
-    return send_from_directory("static", "index.html")
+    return send_from_directory(app.static_folder, "index.html")
 
 
 @app.get("/api/schemas")
@@ -59,8 +66,9 @@ def run():
             beta=float(data.get("beta", 0.0)),
             lambda_model_pref=float(data.get("lambda_model_pref", 0.15)),
         )
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except Exception as exc:
+        logging.getLogger("atomsql").exception("Run failed")
+        return jsonify({"error": str(exc)}), 500
     return jsonify({"sqls": result})
 
 
@@ -70,7 +78,6 @@ def click():
     nl_atom = data.get("nl_atom")
     sql_atom = data.get("sql_atom")
     model_name = data.get("model_name")
-    nl_index = data.get("nl_index")
     if not nl_atom or not sql_atom or not model_name:
         return jsonify({"error": "nl_atom, sql_atom, and model_name are required"}), 400
 
@@ -78,7 +85,6 @@ def click():
     update_H_with_click(store, nl_atom, sql_atom, boost=1.0)
     update_model_pref(store, model_name, delta=0.05)
     save_memory_store(store)
-
     return jsonify({
         "ok": True,
         "model_pref": store.model_pref,
@@ -87,4 +93,8 @@ def click():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8501, debug=False, use_reloader=False)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    host = os.environ.get("ATOMSQL_HOST", "0.0.0.0")
+    port = int(os.environ.get("ATOMSQL_PORT", "8501"))
+    print(f"AtomSQL demo: http://127.0.0.1:{port}")
+    app.run(host=host, port=port, debug=False, use_reloader=False)
