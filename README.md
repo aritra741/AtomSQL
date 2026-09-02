@@ -124,7 +124,7 @@ Clicking **Prefer this atom** writes `(nl_atom → sql_atom)` into `memory_store
 
 If you use AtomSQL, please cite:
 
-Aritra Mazumder, Parth Desai, Fuheng Zhao, and Anna Fariha. AtomSQL: Interactive Disambiguation of NL-to-SQL via User-Guided Atom-Level Alignment. PVLDB, 19(12): 4514–4517, 2026. doi:10.14778/3827998.3828053
+Aritra Mazumder, Parth Desai, Fuheng Zhao, and Anna Fariha. AtomSQL: Interactive Disambiguation of NL-to-SQL via User-Guided Atom-Level Alignment. PVLDB, 19(12): 4514–4517, 2026.
 
 [PDF](https://www.vldb.org/pvldb/vol19/p4514-mazumder.pdf)
 
