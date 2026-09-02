@@ -1,30 +1,49 @@
-"""NL-to-SQL model adapters: Ollama, T5SQL, and SQLCoder."""
+"""NL-to-SQL model adapters: Ollama plus hosted APIs."""
 
 from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, Optional, Set, Tuple
+from typing import Callable, Dict, Optional
 
 import requests
 import sqlglot
-import torch
-from transformers import AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer, BitsAndBytesConfig
 
+from atomsql.cache import get_cached_sql, put_cached_sql
 from atomsql.config import (
+    ANTHROPIC_API_KEY,
+    ANTHROPIC_MODEL,
+    DEEPSEEK_API_KEY,
+    DEEPSEEK_MODEL,
     DEFAULT_OLLAMA_MODEL,
-    DEFAULT_SQLCODER,
-    DEFAULT_T5,
-    DEVICE,
+    GEMINI_API_KEY,
+    GEMINI_MODEL,
+    MODEL_CLAUDE,
+    MODEL_DEEPSEEK,
+    MODEL_GEMINI,
+    MODEL_GPT,
+    MODEL_LLAMA,
+    MODEL_QWEN,
     OLLAMA_URL,
+    OPENAI_API_KEY,
+    OPENAI_BASE_URL,
+    OPENAI_MODEL,
+    OPENROUTER_API_KEY,
+    OPENROUTER_BASE_URL,
+    OPENROUTER_DEEPSEEK_MODEL,
+    OPENROUTER_LLAMA_MODEL,
 )
 
 log = logging.getLogger("atomsql.models")
 
-_T5_CACHE: Dict[str, Tuple[Any, Any]] = {}
-_SQLCODER_CACHE: Dict[str, Tuple[Any, Any]] = {}
-_T5_FAILED: Set[str] = set()
-_SQLCODER_FAILED: Set[str] = set()
+
+def _raise_for_status(response: requests.Response) -> None:
+    if response.ok:
+        return
+    detail = (response.text or "").strip()
+    if len(detail) > 400:
+        detail = detail[:400] + "..."
+    raise RuntimeError(f"HTTP {response.status_code}: {detail or response.reason}")
 
 
 def _sql_parses(sql: str, dialect: str = "sqlite") -> bool:
@@ -65,14 +84,7 @@ def extract_sql(text: str) -> str:
     return _salvage_sql(raw) or candidate
 
 
-def call_ollama(prompt: str, model_name: str = DEFAULT_OLLAMA_MODEL) -> str:
-    payload = {"model": model_name, "prompt": prompt, "stream": False}
-    response = requests.post(OLLAMA_URL, json=payload, timeout=120)
-    response.raise_for_status()
-    return response.json()["response"]
-
-
-def build_ollama_prompt(question: str, schema_str: str) -> str:
+def build_sql_prompt(question: str, schema_str: str) -> str:
     return (
         "You are a text-to-SQL model for SQLite.\n"
         "Use ONLY table and column names that appear in the schema.\n"
@@ -85,87 +97,178 @@ def build_ollama_prompt(question: str, schema_str: str) -> str:
     )
 
 
-def t5_prompt(question: str, schema_str: str) -> str:
-    return f"Question: {question}\nSchema: {schema_str}\n"
+def build_ollama_prompt(question: str, schema_str: str) -> str:
+    return build_sql_prompt(question, schema_str)
 
 
-def call_sqlcoder(question: str, schema_ddl: str, tokenizer, model, max_new_tokens: int = 128) -> str:
-    prompt = f"""### Task
-Generate a SQL query to answer [QUESTION]{question}[/QUESTION]
+def call_ollama(prompt: str, model_name: str = DEFAULT_OLLAMA_MODEL) -> str:
+    payload = {"model": model_name, "prompt": prompt, "stream": False}
+    response = requests.post(OLLAMA_URL, json=payload, timeout=120)
+    _raise_for_status(response)
+    return response.json()["response"]
 
-### Database Schema
-The query will run on a database with the following schema:
-{schema_ddl}
-### Answer
-Given the database schema, here is the SQL query that [QUESTION]{question}[/QUESTION]
-[SQL]
-"""
-    inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
-    with torch.no_grad():
-        out = model.generate(
-            **inputs,
-            do_sample=False,
-            num_beams=1,
-            max_new_tokens=max_new_tokens,
-            eos_token_id=tokenizer.eos_token_id,
-            pad_token_id=tokenizer.eos_token_id,
+
+def _require(name: str, value: str) -> str:
+    if not value:
+        raise RuntimeError(f"{name} is not set")
+    return value
+
+
+def call_openai_compatible(
+    prompt: str,
+    *,
+    api_key: str,
+    model: str,
+    base_url: str,
+    key_name: str,
+    extra_headers: Optional[Dict[str, str]] = None,
+    temperature: Optional[float] = 0,
+) -> str:
+    _require(key_name, api_key)
+    url = base_url.rstrip("/") + "/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+    payload: Dict[str, object] = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if temperature is not None:
+        payload["temperature"] = temperature
+    response = requests.post(
+        url,
+        headers=headers,
+        json=payload,
+        timeout=120,
+    )
+    _raise_for_status(response)
+    return response.json()["choices"][0]["message"]["content"]
+
+
+def call_openai(prompt: str) -> str:
+    return call_openai_compatible(
+        prompt,
+        api_key=OPENAI_API_KEY,
+        model=OPENAI_MODEL,
+        base_url=OPENAI_BASE_URL,
+        key_name="OPENAI_API_KEY",
+        temperature=None,
+    )
+
+
+def call_anthropic(prompt: str) -> str:
+    _require("ANTHROPIC_API_KEY", ANTHROPIC_API_KEY)
+    response = requests.post(
+        "https://api.anthropic.com/v1/messages",
+        headers={
+            "x-api-key": ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        },
+        json={
+            "model": ANTHROPIC_MODEL,
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": prompt}],
+        },
+        timeout=120,
+    )
+    _raise_for_status(response)
+    parts = response.json().get("content") or []
+    return "".join(part.get("text", "") for part in parts if part.get("type") == "text")
+
+
+def call_gemini(prompt: str) -> str:
+    _require("GEMINI_API_KEY", GEMINI_API_KEY)
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{GEMINI_MODEL}:generateContent"
+    )
+    response = requests.post(
+        url,
+        params={"key": GEMINI_API_KEY},
+        json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0},
+        },
+        timeout=120,
+    )
+    _raise_for_status(response)
+    candidates = response.json().get("candidates") or []
+    parts = (((candidates[0] or {}).get("content") or {}).get("parts") or []) if candidates else []
+    return "".join(part.get("text", "") for part in parts)
+
+
+def call_deepseek(prompt: str) -> str:
+    if DEEPSEEK_API_KEY:
+        return call_openai_compatible(
+            prompt,
+            api_key=DEEPSEEK_API_KEY,
+            model=DEEPSEEK_MODEL,
+            base_url="https://api.deepseek.com",
+            key_name="DEEPSEEK_API_KEY",
         )
-    text = tokenizer.decode(out[0], skip_special_tokens=True)
-    sql = text.split("[SQL]", 1)[1].strip() if "[SQL]" in text else text.strip()
-    return sql.split("\n\n")[0].strip()
+    return call_openrouter(prompt, OPENROUTER_DEEPSEEK_MODEL)
 
 
-def load_t5(t5_name: str = DEFAULT_T5) -> Optional[Tuple[Any, Any]]:
-    if t5_name in _T5_CACHE:
-        return _T5_CACHE[t5_name]
-    if t5_name in _T5_FAILED:
-        return None
-    try:
-        log.info("Loading T5: %s on %s", t5_name, DEVICE)
-        tokenizer = AutoTokenizer.from_pretrained(t5_name)
-        model = AutoModelForSeq2SeqLM.from_pretrained(
-            t5_name,
-            torch_dtype=torch.float16 if DEVICE == "cuda" else torch.float32,
-        ).to(DEVICE)
-        model.eval()
-        _T5_CACHE[t5_name] = (tokenizer, model)
-        log.info("T5 ready")
-        return _T5_CACHE[t5_name]
-    except Exception as exc:
-        _T5_FAILED.add(t5_name)
-        log.warning("T5 unavailable (%s)", exc)
-        return None
+def call_openrouter(prompt: str, model: str) -> str:
+    return call_openai_compatible(
+        prompt,
+        api_key=OPENROUTER_API_KEY,
+        model=model,
+        base_url=OPENROUTER_BASE_URL,
+        key_name="OPENROUTER_API_KEY",
+        extra_headers={
+            "HTTP-Referer": "http://127.0.0.1:8501",
+            "X-Title": "AtomSQL",
+        },
+    )
 
 
-def load_sqlcoder(sqlcoder_id: str = DEFAULT_SQLCODER) -> Optional[Tuple[Any, Any]]:
-    if sqlcoder_id in _SQLCODER_CACHE:
-        return _SQLCODER_CACHE[sqlcoder_id]
-    if sqlcoder_id in _SQLCODER_FAILED:
-        return None
-    if DEVICE != "cuda":
-        log.info("SQLCoder skipped (requires CUDA + bitsandbytes)")
-        _SQLCODER_FAILED.add(sqlcoder_id)
-        return None
-    try:
-        log.info("Loading SQLCoder: %s", sqlcoder_id)
-        bnb_config = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.float16,
-        )
-        tokenizer = AutoTokenizer.from_pretrained(sqlcoder_id, use_fast=True)
-        model = AutoModelForCausalLM.from_pretrained(
-            sqlcoder_id,
-            quantization_config=bnb_config,
-            device_map={"": 0},
-            torch_dtype=torch.float16,
-        )
-        model.eval()
-        _SQLCODER_CACHE[sqlcoder_id] = (tokenizer, model)
-        log.info("SQLCoder ready")
-        return _SQLCODER_CACHE[sqlcoder_id]
-    except Exception as exc:
-        _SQLCODER_FAILED.add(sqlcoder_id)
-        log.warning("SQLCoder unavailable (%s)", exc)
-        return None
+def _run_chat(label: str, caller: Callable[[str], str], prompt: str) -> str:
+    log.info("Calling %s", label)
+    return extract_sql(caller(prompt))
+
+
+def _backend_model_for(model_id: str) -> str:
+    backends = {
+        MODEL_QWEN: f"ollama:{DEFAULT_OLLAMA_MODEL}",
+        MODEL_GPT: f"openai:{OPENAI_MODEL}",
+        MODEL_CLAUDE: f"anthropic:{ANTHROPIC_MODEL}",
+        MODEL_GEMINI: f"gemini:{GEMINI_MODEL}",
+        MODEL_LLAMA: f"openrouter:{OPENROUTER_LLAMA_MODEL}",
+        MODEL_DEEPSEEK: (
+            f"deepseek:{DEEPSEEK_MODEL}"
+            if DEEPSEEK_API_KEY
+            else f"openrouter:{OPENROUTER_DEEPSEEK_MODEL}"
+        ),
+    }
+    if model_id not in backends:
+        raise ValueError(f"Unknown model: {model_id}")
+    return backends[model_id]
+
+
+def generate_sql_for_model(model_id: str, question: str, schema_str: str) -> str:
+    backend_model = _backend_model_for(model_id)
+    cached = get_cached_sql(question, schema_str, model_id, backend_model)
+    if cached is not None:
+        return cached
+
+    prompt = build_sql_prompt(question, schema_str)
+    generators: Dict[str, Callable[[], str]] = {
+        MODEL_QWEN: lambda: extract_sql(call_ollama(prompt, model_name=DEFAULT_OLLAMA_MODEL)),
+        MODEL_GPT: lambda: _run_chat(MODEL_GPT, call_openai, prompt),
+        MODEL_CLAUDE: lambda: _run_chat(MODEL_CLAUDE, call_anthropic, prompt),
+        MODEL_GEMINI: lambda: _run_chat(MODEL_GEMINI, call_gemini, prompt),
+        MODEL_LLAMA: lambda: _run_chat(
+            MODEL_LLAMA, lambda p: call_openrouter(p, OPENROUTER_LLAMA_MODEL), prompt
+        ),
+        MODEL_DEEPSEEK: lambda: _run_chat(MODEL_DEEPSEEK, call_deepseek, prompt),
+    }
+    if model_id not in generators:
+        raise ValueError(f"Unknown model: {model_id}")
+    sql = generators[model_id]()
+    put_cached_sql(question, schema_str, model_id, backend_model, sql)
+    return sql

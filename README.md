@@ -31,20 +31,32 @@ on the Spider `pets_1` schema.
 
 ### Models
 
-| UI label   | Backend                         | Notes                                      |
-|------------|---------------------------------|--------------------------------------------|
-| Llama 3.1  | Ollama (`OLLAMA_MODEL`)         | Default local model; start `ollama serve`  |
-| T5SQL      | `gaussalgo/T5-LM-Large-text2sql-spider` | Downloaded on first use              |
-| SQLCoder   | `defog/sqlcoder-7b-2`           | CUDA + bitsandbytes required               |
+| UI label           | Backend                         | Required env            |
+|--------------------|---------------------------------|-------------------------|
+| Qwen 2.5           | Ollama (`OLLAMA_MODEL`)         | local `ollama serve`    |
+| GPT-5              | OpenAI Chat Completions         | `OPENAI_API_KEY`        |
+| Claude Sonnet 5    | Anthropic Messages              | `ANTHROPIC_API_KEY`     |
+| Gemini 3.1 Pro     | Google Generative Language      | `GEMINI_API_KEY`        |
+| Llama 4 Maverick   | OpenRouter                      | `OPENROUTER_API_KEY`    |
+| DeepSeek V4        | DeepSeek, or OpenRouter fallback | `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY` |
 
-Commercial / extra open-source rows in panel A are catalog placeholders for the talk.
+T5SQL and SQLCoder were local GPU models and are no longer used. Keys can live in a `.env` file next to `server.py`.
 
 ```bash
 # optional
 export OLLAMA_MODEL=qwen2.5:3b-instruct
+export OPENAI_MODEL=gpt-5
+export ANTHROPIC_MODEL=claude-sonnet-5
+export GEMINI_MODEL=gemini-3.1-pro-preview
+export OPENROUTER_LLAMA_MODEL=meta-llama/llama-4-maverick
+export OPENROUTER_DEEPSEEK_MODEL=deepseek/deepseek-v4-flash
 export ATOMSQL_DEBUG=1          # print alignment matrices
 export ATOMSQL_PORT=8501
+export ATOMSQL_CACHE=1          # cache per-model SQL by question+schema (default on)
+# export ATOMSQL_API_CACHE=api_cache.json
 ```
+
+Successful model SQL answers are cached in `api_cache.json` keyed by question, schema, UI model, and backend model id. Alignment and scoring still recompute on every run. Set `ATOMSQL_CACHE=0` to disable.
 
 ## Repository layout
 
@@ -52,7 +64,8 @@ export ATOMSQL_PORT=8501
 server.py                 Flask app: pages + /api/run + /api/click
 atomsql/
   pipeline.py             End-to-end generate → align → score
-  models.py               Ollama / T5 / SQLCoder adapters
+  models.py               Ollama + OpenAI / Anthropic / Gemini / OpenRouter adapters
+  cache.py                Persistent per-model SQL response cache
   sql.py                  Canonicalize SQL, extract clause atoms
   alignment.py            NL atoms and matrices M, U, P, C
   agreement.py            Cross-model support and alternatives
@@ -97,9 +110,7 @@ Clicking **Prefer this atom** writes `(nl_atom → sql_atom)` into `memory_store
 {
   "question": "Show two older students who have two pets",
   "schema_json": { "...": "Spider tables.json record" },
-  "enable_ollama": true,
-  "enable_t5": false,
-  "enable_sqlcoder": false,
+  "enabled_models": ["GPT-5", "Claude Sonnet 5", "Qwen 2.5"],
   "beta": 2.0,
   "lambda_model_pref": 0.15
 }
@@ -108,3 +119,24 @@ Clicking **Prefer this atom** writes `(nl_atom → sql_atom)` into `memory_store
 `POST /api/click` records a preferred NL↔SQL atom pair.
 
 `GET /api/schemas` and `GET /api/schema/<db_id>` serve the Spider catalog in `data/tables.json`.
+
+## Citation
+
+If you use AtomSQL, please cite:
+
+Aritra Mazumder, Parth Desai, Fuheng Zhao, and Anna Fariha. AtomSQL: Interactive Disambiguation of NL-to-SQL via User-Guided Atom-Level Alignment. PVLDB, 19(12): 4514–4517, 2026. doi:10.14778/3827998.3828053
+
+[PDF](https://www.vldb.org/pvldb/vol19/p4514-mazumder.pdf)
+
+```bibtex
+@article{mazumder2026atomsql,
+  title     = {{AtomSQL}: Interactive Disambiguation of {NL}-to-{SQL} via User-Guided Atom-Level Alignment},
+  author    = {Mazumder, Aritra and Desai, Parth and Zhao, Fuheng and Fariha, Anna},
+  journal   = {Proceedings of the {VLDB} Endowment},
+  volume    = {19},
+  number    = {12},
+  pages     = {4514--4517},
+  year      = {2026},
+  url       = {https://www.vldb.org/pvldb/vol19/p4514-mazumder.pdf}
+}
+```

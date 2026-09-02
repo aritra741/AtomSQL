@@ -60,9 +60,11 @@ def run():
         result = generate_three_sqls(
             question,
             schema_json,
+            enabled_models=data.get("enabled_models"),
             enable_ollama=bool(data.get("enable_ollama", True)),
-            enable_t5=bool(data.get("enable_t5", False)),
-            enable_sqlcoder=bool(data.get("enable_sqlcoder", False)),
+            enable_openai=bool(data.get("enable_openai", True)),
+            enable_anthropic=bool(data.get("enable_anthropic", True)),
+            enable_gemini=bool(data.get("enable_gemini", False)),
             beta=float(data.get("beta", 0.0)),
             lambda_model_pref=float(data.get("lambda_model_pref", 0.15)),
         )

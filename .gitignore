@@ -1,4 +1,5 @@
 .venv/
+.env
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -7,5 +8,6 @@ __pycache__/
 .agents/
 .codex/
 memory_store.json
+api_cache.json
 demo_extract.txt
 paper_extract.txt

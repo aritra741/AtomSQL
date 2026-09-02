@@ -10,20 +10,18 @@
     .head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}
     .head h2{margin:0;font-size:1.06rem;font-weight:700;letter-spacing:-.01em}
     .muted{color:var(--muted);font-size:.78rem;line-height:1.35}
-    .letter{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;font-size:.82rem;flex:none}
-    .side-letter{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:2}
     .stack{display:grid;gap:9px}
     .group-label{font-size:.73rem;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700;margin:4px 0 1px}
     .selected-pill{display:flex;align-items:center;justify-content:center;margin:2px auto 10px;border:1px solid #d7dfeb;background:#fff;border-radius:999px;padding:5px 16px;font-size:.78rem;color:#374151;width:fit-content}
     .badge,.chip,.atom,.tree-chip{border:1px solid #d2dcea;background:#fff;border-radius:999px;padding:7px 12px;font-size:.82rem}
     .prefs,.chips{display:flex;flex-wrap:wrap;gap:8px}
-    .model-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #d7e2f0;border-radius:12px;background:#f5f8fd}
-    .model-row.off{background:#fff}
+    .model-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #d7e2f0;border-radius:12px;background:#fff;cursor:pointer}
+    .model-row.checked{background:#f5f8fd;border-color:#c5d4ea}
+    .model-row.off{cursor:default;opacity:.7}
     .model-left{display:flex;gap:10px;align-items:center}
-    .model-dot{width:16px;height:16px;border-radius:4px;background:#4b6fb5;border:1px solid #3f62a6;flex:none}
-    .pill{font-size:.72rem;padding:2px 9px;border-radius:999px;background:#fff;border:1px solid #d7dfeb;color:#6b7280}
-    input[type="checkbox"]{appearance:none;width:16px;height:16px;border:1.5px solid #c7d2e0;border-radius:4px;background:#fff;margin:0;flex:none;cursor:pointer}
+    input[type="checkbox"]{appearance:none;width:16px;height:16px;border:1.5px solid #c7d2e0;border-radius:4px;background:#fff;margin:0;flex:none;cursor:pointer;position:relative}
     input[type="checkbox"]:checked{background:#4b6fb5;border-color:#4b6fb5}
+    input[type="checkbox"]:checked::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
     input[type="checkbox"]:disabled{cursor:default}
     input[type="text"]{width:100%;border:1px solid #d0dceb;border-radius:12px;background:#fff;padding:10px 14px;color:var(--text);font:inherit}
     textarea{display:none}

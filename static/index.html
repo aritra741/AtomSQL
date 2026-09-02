@@ -11,7 +11,6 @@
 <body>
   <div class="page">
     <section class="dashboard">
-      <!-- A: model catalog and preference knobs -->
       <div class="column">
         <div class="card">
           <div class="pad">
@@ -20,7 +19,6 @@
                 <h2>Admin Panel</h2>
                 <div class="muted">Select available NL-to-SQL models</div>
               </div>
-              <span class="letter">A</span>
             </div>
             <div class="selected-pill" id="selectedCount">3 selected</div>
             <div class="stack">
@@ -51,7 +49,6 @@
         </div>
       </div>
 
-      <!-- B: schema ERD, H: model preference -->
       <div class="column">
         <div class="card">
           <div class="pad">
@@ -61,7 +58,6 @@
                 <div class="muted">Tables, keys, and SQL definition</div>
                 <div id="schemaName" class="schema-name"></div>
               </div>
-              <span class="letter">B</span>
             </div>
             <select id="schemaSelect"></select>
             <textarea id="schemaJson"></textarea>
@@ -73,14 +69,12 @@
           <div class="pad">
             <div class="head">
               <div><h2>User Preference</h2></div>
-              <span class="letter">H</span>
             </div>
             <div id="modelPrefs" class="prefs"></div>
           </div>
         </div>
       </div>
 
-      <!-- C/D: NL atoms, E: best SQL atoms, F/G: alternatives -->
       <div class="column">
         <div class="card">
           <div class="pad">
@@ -89,7 +83,6 @@
                 <h2>Run</h2>
                 <div class="muted">Only selected atoms are colored</div>
               </div>
-              <span class="letter">D</span>
             </div>
             <div class="stack">
               <div class="runbar">
@@ -101,7 +94,6 @@
                 <div class="query-row" id="queryAtoms">
                   <div class="empty">Run a query to see NL atoms.</div>
                 </div>
-                <span class="letter side-letter">C</span>
               </div>
               <div class="compact-head visually-hidden">
                 <button class="btn ghost" id="clearBtn" type="button">Clear Selection</button>
@@ -123,9 +115,8 @@
             <div id="bestHeader" class="bestHeader"></div>
             <div class="best-zone">
               <div id="bestAtoms" class="chips">
-                <div class="empty">Run a question to see the best SQL atoms.</div>
+                <div class="empty">Run a query to see the best SQL atoms.</div>
               </div>
-              <span class="letter side-letter">E</span>
             </div>
           </div>
         </div>
@@ -133,7 +124,6 @@
           <div class="pad">
             <div class="head">
               <div><h2>Alternative atoms</h2></div>
-              <span class="letter">F</span>
             </div>
             <div class="compact-head visually-hidden" style="margin-bottom:10px">
               <button class="btn ghost" id="extrasBtn" type="button">Show Extra Atoms</button>
@@ -143,22 +133,19 @@
               <div id="altAtoms" class="alt-list">
                 <div class="empty">No atom selected.</div>
               </div>
-              <span class="letter" id="altSideBadge" style="position:absolute;right:0;top:58%">G</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- I: SQL tree -->
       <div class="column">
         <div class="card">
           <div class="pad">
             <div class="head">
               <div><h2>SQL Tree</h2></div>
-              <span class="letter">I</span>
             </div>
             <div id="sqlTree" class="tree-wrap">
-              <div class="empty">Run a question to see the SQL tree.</div>
+              <div class="empty">Run a query to see the SQL tree.</div>
             </div>
           </div>
         </div>

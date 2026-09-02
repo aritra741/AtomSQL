@@ -26,7 +26,7 @@ def spider_type_to_sqlite(col_type: str) -> str:
 
 
 def format_schema_model_style(schema: Dict[str, Any]) -> str:
-    """Compact schema string used by T5 / Ollama prompts."""
+    """Compact schema string used in NL-to-SQL prompts."""
     table_names = schema["table_names_original"]
     col_names = schema["column_names_original"]
     col_types = schema.get("column_types", None)

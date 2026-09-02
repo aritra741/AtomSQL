@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
-
-import torch
+from typing import Any, Dict, List, Optional
 
 from atomsql.agreement import (
     build_best_clause_atoms,
@@ -28,23 +26,15 @@ from atomsql.config import (
     BETA,
     BUCKETS,
     DEBUG,
-    DEFAULT_OLLAMA_MODEL,
-    DEFAULT_SQLCODER,
-    DEFAULT_T5,
-    DEVICE,
     LAMBDA_MODEL_PREF,
+    MODEL_CLAUDE,
+    MODEL_GEMINI,
+    MODEL_GPT,
+    MODEL_QWEN,
 )
 from atomsql.memory import load_memory_store
-from atomsql.models import (
-    build_ollama_prompt,
-    call_ollama,
-    call_sqlcoder,
-    extract_sql,
-    load_sqlcoder,
-    load_t5,
-    t5_prompt,
-)
-from atomsql.schema import format_schema_model_style, schema_to_struct_typed, struct_to_ddl_typed
+from atomsql.models import generate_sql_for_model
+from atomsql.schema import format_schema_model_style
 from atomsql.sql import build_sql_tree
 
 log = logging.getLogger("atomsql.pipeline")
@@ -64,71 +54,63 @@ def _print_matrix(name: str, row_labels: List[str], col_labels: List[str], matri
         print(f"  {row[:24]:<24} | {' | '.join(vals)}")
 
 
+def _resolve_selected_models(
+    enabled_models: Optional[List[str]],
+    enable_ollama: bool,
+    enable_openai: bool,
+    enable_anthropic: bool,
+    enable_gemini: bool,
+) -> List[str]:
+    if enabled_models:
+        return list(dict.fromkeys(enabled_models))
+    selected = []
+    if enable_openai:
+        selected.append(MODEL_GPT)
+    if enable_anthropic:
+        selected.append(MODEL_CLAUDE)
+    if enable_ollama:
+        selected.append(MODEL_QWEN)
+    if enable_gemini:
+        selected.append(MODEL_GEMINI)
+    return selected
+
+
 def generate_three_sqls(
     question: str,
     schema_json: Dict[str, Any],
     enable_ollama: bool = True,
-    enable_t5: bool = True,
-    enable_sqlcoder: bool = True,
+    enable_openai: bool = True,
+    enable_anthropic: bool = True,
+    enable_gemini: bool = False,
+    enabled_models: Optional[List[str]] = None,
     beta: float = BETA,
     lambda_model_pref: float = LAMBDA_MODEL_PREF,
+    enable_t5: bool = False,
+    enable_sqlcoder: bool = False,
 ) -> Dict[str, Any]:
+    del enable_t5, enable_sqlcoder
     schema_str = format_schema_model_style(schema_json)
-    schema_tables, foreign_keys = schema_to_struct_typed(schema_json)
-    schema_ddl = struct_to_ddl_typed(schema_tables, foreign_keys)
 
-    selected_models = []
-    if enable_sqlcoder:
-        selected_models.append("SQLCoder")
-    if enable_t5:
-        selected_models.append("T5SQL")
-    if enable_ollama:
-        selected_models.append("Llama 3.1")
+    selected_models = _resolve_selected_models(
+        enabled_models,
+        enable_ollama,
+        enable_openai,
+        enable_anthropic,
+        enable_gemini,
+    )
     if not selected_models:
         raise ValueError("At least one model must be active.")
 
     sqls: Dict[str, str] = {}
     errors: Dict[str, str] = {}
 
-    if enable_ollama:
+    for model_id in selected_models:
         try:
-            ollama_prompt = build_ollama_prompt(question, schema_str)
-            log.info("Using Ollama model: %s", DEFAULT_OLLAMA_MODEL)
-            sqls["Llama 3.1"] = extract_sql(call_ollama(ollama_prompt, model_name=DEFAULT_OLLAMA_MODEL))
-            log.debug("Ollama SQL: %s", sqls["Llama 3.1"])
+            sqls[model_id] = generate_sql_for_model(model_id, question, schema_str)
+            log.debug("%s SQL: %s", model_id, sqls[model_id])
         except Exception as exc:
-            errors["Llama 3.1"] = str(exc)
-            log.warning("Ollama failed: %s", exc)
-
-    if enable_t5:
-        t5 = load_t5(DEFAULT_T5)
-        if t5 is not None:
-            try:
-                t5_tok, t5_model = t5
-                prompt = t5_prompt(question, schema_str)
-                inputs = t5_tok(prompt, return_tensors="pt", truncation=True).to(DEVICE)
-                with torch.inference_mode():
-                    out = t5_model.generate(**inputs, max_new_tokens=128, num_beams=1, do_sample=False)
-                sqls["T5SQL"] = extract_sql(t5_tok.decode(out[0], skip_special_tokens=True))
-                log.debug("T5 SQL: %s", sqls["T5SQL"])
-            except Exception as exc:
-                errors["T5SQL"] = str(exc)
-                log.warning("T5 failed: %s", exc)
-        else:
-            errors["T5SQL"] = "model failed to load"
-
-    if enable_sqlcoder:
-        sqlcoder = load_sqlcoder(DEFAULT_SQLCODER)
-        if sqlcoder is not None:
-            try:
-                sqlcoder_tok, sqlcoder_model = sqlcoder
-                sqls["SQLCoder"] = extract_sql(call_sqlcoder(question, schema_ddl, sqlcoder_tok, sqlcoder_model))
-                log.debug("SQLCoder SQL: %s", sqls["SQLCoder"])
-            except Exception as exc:
-                errors["SQLCoder"] = str(exc)
-                log.warning("SQLCoder failed: %s", exc)
-        else:
-            errors["SQLCoder"] = "model unavailable (CUDA/bitsandbytes required)"
+            errors[model_id] = str(exc)
+            log.warning("%s failed: %s", model_id, exc)
 
     if not sqls:
         raise RuntimeError("No model produced SQL. " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
@@ -219,7 +201,9 @@ def generate_three_sqls(
         "lambda_model_pref": lambda_model_pref,
         "model_scores": model_scores,
         "model_pref": store.model_pref,
-        "model_pref_normalized": normalize_model_prefs(store.model_pref, list(sqls.keys())),
+        # Panel H shows preference over selected models, not only those that
+        # returned SQL this run. Scoring still normalizes over successful models.
+        "model_pref_normalized": normalize_model_prefs(store.model_pref, selected_models),
         "model_total": agree.model_total,
         "model_bucket_sim": agree.model_bucket_sim,
         "canon_sql": agree.canon_sql,
@@ -234,4 +218,5 @@ def generate_three_sqls(
         "C": C,
         "nl_items": ui_alignment["nl_items"],
         "sql_items": ui_alignment["sql_items"],
+        "errors": errors,
     }

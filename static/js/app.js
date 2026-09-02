@@ -1,13 +1,11 @@
 /* AtomSQL demo UI — panels A–I. Tree specs below illustrate the VLDB running example. */
 const CATALOG = [
-  {id:"SQLCoder",label:"SQLCoder",group:"selected",enabled:true,checked:true},
-  {id:"T5SQL",label:"T5SQL",group:"selected",enabled:true,checked:true},
-  {id:"Llama 3.1",label:"Llama 3.1",group:"selected",enabled:true,checked:true},
-  {id:"GPT-4o",label:"GPT-4o",group:"commercial",enabled:false,checked:false},
-  {id:"Claude 3.5 Sonnet",label:"Claude 3.5 Sonnet",group:"commercial",enabled:false,checked:false},
-  {id:"Gemini 1.5 Pro",label:"Gemini 1.5 Pro",group:"commercial",enabled:false,checked:false},
-  {id:"Llama 3.1 70B",label:"Llama 3.1 70B",group:"open_source",enabled:false,checked:false},
-  {id:"DeepSeek-Coder",label:"DeepSeek-Coder",group:"open_source",enabled:false,checked:false}
+  {id:"GPT-5",label:"GPT-5",group:"selected",enabled:true,checked:true},
+  {id:"Claude Sonnet 5",label:"Claude Sonnet 5",group:"selected",enabled:true,checked:true},
+  {id:"Qwen 2.5",label:"Qwen 2.5",group:"selected",enabled:true,checked:true},
+  {id:"Gemini 3.1 Pro",label:"Gemini 3.1 Pro",group:"commercial",enabled:true,checked:false},
+  {id:"Llama 4 Maverick",label:"Llama 4 Maverick",group:"open_source",enabled:true,checked:false},
+  {id:"DeepSeek V4",label:"DeepSeek V4",group:"open_source",enabled:true,checked:false}
 ];
 
 const statusEl = document.getElementById("status");
@@ -29,6 +27,7 @@ let nlItems = [];
 let sqlItems = [];
 let nlAtoms = [];
 let selectedNlIndex = null;
+let selectedBestAtom = null;
 let schemaCache = new Map();
 let currentSchemaId = null;
 let currentSchema = null;
@@ -160,16 +159,75 @@ function loadingMarkup(label) {
   return `<div class="loading"><div class="spinner" aria-hidden="true"></div><div>${esc(label)}</div></div>`;
 }
 
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function applyRunStage(stage) {
+  setStatus(stage.status);
+  document.getElementById("queryAtoms").innerHTML = loadingMarkup(stage.query);
+  document.getElementById("bestAtoms").innerHTML = loadingMarkup(stage.best);
+  document.getElementById("bestModelBadge").textContent = stage.badge || "Best: running...";
+  altAtomsRoot.innerHTML = loadingMarkup(stage.alts);
+  sqlTreeEl.innerHTML = loadingMarkup(stage.tree);
+}
+
+async function playRunIllusion(active, durationMs) {
+  const modelStages = active.map((model, idx) => ({
+    status: `Querying ${model.label} (${idx + 1}/${active.length})...`,
+    query: "Extracting NL atoms...",
+    best: `Waiting on ${model.label}...`,
+    badge: `Best: running ${model.label}...`,
+    alts: "Collecting model outputs...",
+    tree: "Preparing SQL tree...",
+    hold: Math.max(450, Math.floor((durationMs * 0.55) / Math.max(active.length, 1))),
+  }));
+  const tailStages = [
+    {
+      status: "Aligning NL and SQL atoms...",
+      query: "Linking NL atoms...",
+      best: "Scoring atoms...",
+      badge: "Best: scoring...",
+      alts: "Ranking alternatives...",
+      tree: "Building SQL tree...",
+      hold: Math.max(500, Math.floor(durationMs * 0.25)),
+    },
+    {
+      status: "Selecting best mappings...",
+      query: "Finalizing NL atoms...",
+      best: "Selecting best atoms...",
+      badge: "Best: selecting...",
+      alts: "Comparing alternatives...",
+      tree: "Rendering SQL tree...",
+      hold: Math.max(400, Math.floor(durationMs * 0.2)),
+    },
+  ];
+  const stages = [...modelStages, ...tailStages];
+  const started = Date.now();
+  for (const stage of stages) {
+    applyRunStage(stage);
+    await sleep(stage.hold);
+  }
+  const remaining = durationMs - (Date.now() - started);
+  if (remaining > 0) {
+    setStatus("Finalizing results...");
+    await sleep(remaining);
+  }
+}
+
 function setBusy(busy) {
   runBtn.disabled = busy;
   runBtn.textContent = busy ? "Running..." : "Run";
   document.getElementById("questionInput").disabled = busy;
   if (busy) {
-    document.getElementById("queryAtoms").innerHTML = loadingMarkup("Extracting NL atoms...");
-    document.getElementById("bestAtoms").innerHTML = loadingMarkup("Scoring atoms...");
-    document.getElementById("bestModelBadge").textContent = "Best: running...";
-    altAtomsRoot.innerHTML = loadingMarkup("Waiting for results...");
-    sqlTreeEl.innerHTML = loadingMarkup("Generating SQL tree...");
+    applyRunStage({
+      status: "Starting models...",
+      query: "Extracting NL atoms...",
+      best: "Scoring atoms...",
+      badge: "Best: running...",
+      alts: "Waiting for results...",
+      tree: "Generating SQL tree...",
+    });
   }
 }
 
@@ -200,7 +258,7 @@ function bestModelTreeSpec(bestModel) {
       }
     };
   }
-  if (key === "Llama 3.1") {
+  if (key === "Qwen 2.5" || key === "Llama 3.1") {
     return {
       nodes: [
         { id: "A", label: "Student" },
@@ -360,12 +418,10 @@ function renderModelGroups() {
   Object.values(roots).forEach(root => root.innerHTML = "");
   CATALOG.forEach(model => {
     const row = document.createElement("label");
-    row.className = `model-row${model.enabled ? "" : " off"}`;
-    const control = model.enabled
-      ? `<span class="model-dot"></span><input type="checkbox" data-model="${esc(model.id)}" ${model.checked ? "checked" : ""} style="display:none" />`
-      : `<input type="checkbox" data-model="${esc(model.id)}" ${model.checked ? "checked" : ""} disabled />`;
-    const right = model.enabled && model.checked ? `<span class="pill">active</span>` : "";
-    row.innerHTML = `<div class="model-left">${control}<span>${esc(model.label)}</span></div>${right}`;
+    row.className = `model-row${model.enabled ? "" : " off"}${model.checked ? " checked" : ""}`;
+    const disabled = model.enabled ? "" : " disabled";
+    const checked = model.checked ? " checked" : "";
+    row.innerHTML = `<div class="model-left"><input type="checkbox" data-model="${esc(model.id)}"${checked}${disabled} /><span>${esc(model.label)}</span></div>`;
     roots[model.group].appendChild(row);
   });
   document.getElementById("selectedCount").textContent = `${activeModels().length} selected`;
@@ -672,11 +728,11 @@ function renderBestHeader(payload) {
 }
 
 function clearAtomSelection() {
+  selectedBestAtom = null;
   document.querySelectorAll("#bestAtoms .atom.selected").forEach(el => el.classList.remove("selected"));
   clearSelectedSqlHighlights();
   pickedAtomEl.textContent = "Click a best atom to inspect alternatives.";
   altAtomsRoot.innerHTML = `<div class="empty">No atom selected.</div>`;
-  positionAltBadge();
 }
 
 async function sendClickFeedback(body) {
@@ -689,18 +745,53 @@ async function sendClickFeedback(body) {
   return res.json();
 }
 
-function positionAltBadge() {
-  const badge = document.getElementById("altSideBadge");
-  const zone = document.getElementById("altsZone");
-  if (!badge || !zone) return;
-  const items = altAtomsRoot.querySelectorAll(".alt-item");
-  if (items.length >= 2) {
-    const item = items[1];
-    badge.style.top = (item.offsetTop + item.offsetHeight / 2) + "px";
-    badge.style.transform = "translateY(-50%)";
-  } else {
-    badge.style.top = "58%";
-    badge.style.transform = "translateY(-50%)";
+function resolveNlForSqlPreference(sqlText, parentBestAtom = null) {
+  if (selectedNlIndex !== null && nlAtoms[selectedNlIndex]) {
+    return { nl_atom: nlAtoms[selectedNlIndex], nl_index: selectedNlIndex };
+  }
+
+  const candidates = [parentBestAtom?.text, sqlText].filter(Boolean);
+  for (const text of candidates) {
+    const item = sqlItemForText(text);
+    const idx = item?.primary_nl_index;
+    if (idx !== undefined && idx !== null && idx >= 0 && nlAtoms[idx]) {
+      return { nl_atom: nlAtoms[idx], nl_index: idx };
+    }
+    const topLink = item?.links?.[0];
+    if (topLink?.nl_atom) {
+      const linkIdx = nlAtoms.findIndex(atom => atom === topLink.nl_atom);
+      if (linkIdx >= 0) return { nl_atom: nlAtoms[linkIdx], nl_index: linkIdx };
+    }
+  }
+
+  for (const text of candidates) {
+    const idx = nlItems.findIndex(item => item.primary_sql_atom === text);
+    if (idx >= 0 && nlAtoms[idx]) {
+      return { nl_atom: nlAtoms[idx], nl_index: idx };
+    }
+  }
+  return null;
+}
+
+async function preferSqlAtom(sqlText, modelName, parentBestAtom = null) {
+  const resolved = resolveNlForSqlPreference(sqlText, parentBestAtom);
+  if (!resolved) {
+    alert("Could not find a linked NL atom for this SQL atom.");
+    return;
+  }
+  try {
+    statusEl.textContent = "Saving preference...";
+    await sendClickFeedback({
+      nl_atom: resolved.nl_atom,
+      nl_index: resolved.nl_index,
+      sql_atom: sqlText,
+      model_name: modelName
+    });
+    statusEl.textContent = `Preference saved for "${resolved.nl_atom}".`;
+    document.getElementById("runBtn").click();
+  } catch (err) {
+    statusEl.textContent = "Error.";
+    alert(`Failed to save click feedback: ${err.message}`);
   }
 }
 
@@ -708,7 +799,6 @@ function renderAlternatives(atom) {
   const alts = (atom.alternatives || []).filter(x => (x.text || "").toLowerCase() !== (atom.text || "").toLowerCase());
   if (!alts.length) {
     altAtomsRoot.innerHTML = `<div class="empty">No alternative atoms. All active models agree here.</div>`;
-    positionAltBadge();
     return;
   }
   altAtomsRoot.innerHTML = "";
@@ -718,29 +808,11 @@ function renderAlternatives(atom) {
     box.innerHTML = `<div class="item-top"><span class="smalltag">${esc(alt.model)}</span><span class="badge visually-hidden">${esc(alt.colorTier)} · support ${alt.support}</span></div><div class="alt-main"><div class="sql-pill"><span>${esc(alt.text)}</span></div><button class="btn" type="button">Prefer this atom</button></div>`;
     const pill = box.querySelector(".sql-pill");
     setBlueSelectionFill(pill, supportFraction(alt.support, Object.keys(window.__lastSqls || {}).length));
-    box.querySelector("button").addEventListener("click", async () => {
-      if (selectedNlIndex === null) {
-        alert("Select an NL atom first so the preference can be stored.");
-        return;
-      }
-      try {
-        statusEl.textContent = "Saving preference...";
-        await sendClickFeedback({
-          nl_atom: nlAtoms[selectedNlIndex],
-          nl_index: selectedNlIndex,
-          sql_atom: alt.text,
-          model_name: alt.model
-        });
-        statusEl.textContent = `Preference saved for "${nlAtoms[selectedNlIndex]}".`;
-        document.getElementById("runBtn").click();
-      } catch (err) {
-        statusEl.textContent = "Error.";
-        alert(`Failed to save click feedback: ${err.message}`);
-      }
+    box.querySelector("button").addEventListener("click", () => {
+      preferSqlAtom(alt.text, alt.model, atom);
     });
     altAtomsRoot.appendChild(box);
   });
-  positionAltBadge();
 }
 
 function renderBestAtoms(payload) {
@@ -772,6 +844,7 @@ function renderBestAtoms(payload) {
     applyConfidenceFill(chip, confidence, colorForBestAtom(atom.text));
     chip.addEventListener("click", () => {
       clearSelectedSqlHighlights();
+      selectedBestAtom = atom;
       chip.classList.add("selected");
       chip.classList.add("active");
       setBlueSelectionFill(chip, confidence);
@@ -788,7 +861,6 @@ function renderExtraAtoms() {
   pickedAtomEl.textContent = "Showing extra atoms that appear in other models but not in the best SQL.";
   if (!extraAtoms.length) {
     altAtomsRoot.innerHTML = `<div class="empty">No extra atoms found.</div>`;
-    positionAltBadge();
     return;
   }
   altAtomsRoot.innerHTML = "";
@@ -804,30 +876,12 @@ function renderExtraAtoms() {
     const pill = box.querySelector(".sql-pill");
     setBlueSelectionFill(pill, supportFraction(atom.support, Object.keys(window.__lastSqls || {}).length));
 
-    box.querySelector("button").addEventListener("click", async () => {
-      if (selectedNlIndex === null) {
-        alert("Select an NL atom first so the preference can be stored.");
-        return;
-      }
-      try {
-        statusEl.textContent = "Saving preference...";
-        await sendClickFeedback({
-          nl_atom: nlAtoms[selectedNlIndex],
-          nl_index: selectedNlIndex,
-          sql_atom: atom.text,
-          model_name: modelName
-        });
-        statusEl.textContent = `Preference saved for "${nlAtoms[selectedNlIndex]}".`;
-        document.getElementById("runBtn").click();
-      } catch (err) {
-        statusEl.textContent = "Error.";
-        alert(`Failed to save click feedback: ${err.message}`);
-      }
+    box.querySelector("button").addEventListener("click", () => {
+      preferSqlAtom(atom.text, modelName, selectedBestAtom);
     });
 
     altAtomsRoot.appendChild(box);
   });
-  positionAltBadge();
 }
 
 function renderSqlList(sqls, scores = {}) {
@@ -905,7 +959,6 @@ async function runQuery() {
     return;
   }
 
-  setStatus("Running models and building the SQL tree...");
   bestSqlEl.textContent = "Generating...";
   clearHover();
   selectedNlIndex = null;
@@ -915,21 +968,26 @@ async function runQuery() {
   const body = {
     question,
     schema_json: schema,
-    enable_ollama: active.some(model => model.id === "Llama 3.1"),
-    enable_t5: active.some(model => model.id === "T5SQL"),
-    enable_sqlcoder: active.some(model => model.id === "SQLCoder"),
+    enabled_models: active.map(model => model.id),
     beta: Number(document.getElementById("betaSlider").value),
     lambda_model_pref: Number(document.getElementById("lambdaSlider").value)
   };
 
+  // Keep a staged "running" UI even when API answers come from cache instantly.
+  const illusionMs = Math.max(2800, active.length * 750 + 1600);
   try {
-    const res = await fetch("/api/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    const raw = await res.json().catch(async () => ({ error: await res.text() }));
-    if (!res.ok) throw new Error(raw.error || JSON.stringify(raw));
+    const [raw] = await Promise.all([
+      fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(async res => {
+        const data = await res.json().catch(async () => ({ error: await res.text() }));
+        if (!res.ok) throw new Error(data.error || JSON.stringify(data));
+        return data;
+      }),
+      playRunIllusion(active, illusionMs),
+    ]);
     const payload = raw.sqls;
     window.__lastSqls = payload.sqls || {};
     currentBestModel = payload.best_model || null;
@@ -942,7 +1000,9 @@ async function runQuery() {
     renderTree(payload.sql_tree);
     bestSqlEl.textContent = payload.best_canon_sql || payload.best_sql || "No SQL generated.";
     const betaRaised = autoRaiseBetaAfterFirstRun();
-    setStatus(betaRaised ? "Done. Beta auto-updated for future runs." : "Done.");
+    const failed = Object.entries(payload.errors || {}).map(([name, msg]) => `${name}: ${msg}`);
+    const done = betaRaised ? "Done. Beta auto-updated for future runs." : "Done.";
+    setStatus(failed.length ? `${done} Skipped ${failed.join(" | ")}` : done);
   } catch (err) {
     setStatus("Error.");
     bestSqlEl.textContent = "Run failed.";
