@@ -2,6 +2,8 @@
 
 Interactive demonstration of **atom-level NL↔SQL alignment** and **cross-model agreement** for text-to-SQL. Prepared for VLDB.
 
+Part of my work on [NL-to-SQL](https://www.aritramazumder.com/nl-to-sql/).
+
 Given a natural-language question and a database schema, AtomSQL:
 
 1. Runs multiple NL-to-SQL models in parallel
